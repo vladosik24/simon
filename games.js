@@ -20,6 +20,7 @@ function fleet(){
 }
 function fresh(game, turn){
   const s = {turn, win:-1};
+  if (EXTRA[game]) Object.assign(s, EXTRA[game].fresh());
   if (game === "pig") { s.score = [0,0]; s.sum = 0; s.last = ""; }
   if (game === "nim") s.left = 21;
   if (game === "bull") { s.secret = [..."0123456789"].sort(() => Math.random()-.5).slice(0,4).join(""); s.log = ""; }
@@ -70,6 +71,10 @@ function move(i){
   ref.transaction(room => {
     if (!room) return room;
     const me = room.p.findIndex(p => p.id === uid), s = room.s;
+    if (EXTRA[room.game]) {
+      if (me < 0 || room.p.length < 2 || s.win !== -1 || EXTRA[room.game].move(s, i, me) === false) return;
+      return room;
+    }
     if (room.game === "rps") {
       if (me < 0 || room.p.length < 2 || s.win !== -1 || s.picks[me] !== "-") return;
       s.picks = put(s.picks, me, String(i));
