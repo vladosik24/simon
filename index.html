@@ -52,6 +52,20 @@ canvas{width:100%;background:#fff;border-radius:16px;touch-action:none}
 .opt{width:48%;margin:1%}
 .fig{font-size:9vw;line-height:1}@media(min-width:440px){.fig{font-size:40px}}
 .f0{color:#fff;text-shadow:0 0 3px #000,0 0 3px #000}.f1{color:#000;text-shadow:0 0 3px #fff}
+.sea .water{background:linear-gradient(135deg,#1b6fb5,#0f4a86)}.grid .ship{background:linear-gradient(#aab8c9,#5d7089)}
+.grid .hit{background:#d6421f}.grid .dead{background:#3a0d12}
+.go{background:linear-gradient(#2fd45a,#14863a)}
+.felt{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;min-height:110px;padding:12px;margin:10px 0;border-radius:18px;background:radial-gradient(#1f8a55,#0b4a2d);border:4px solid #7a4a1d}
+.bone{width:40px;display:flex;flex-direction:column;background:#fffdf4;border-radius:7px;box-shadow:0 3px 0 #b9ad8c}
+.half{width:40px;height:40px;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:4px;place-items:center}
+.half+.half{border-top:2px solid #333}.dot{width:7px;height:7px;border-radius:50%;background:#111}
+.bone.flat{width:auto;flex-direction:row}.flat .half+.half{border-top:0;border-left:2px solid #333}
+.bone.play{box-shadow:0 0 12px var(--gold);transform:translateY(-6px)}.bone.off{opacity:.6}
+.pc{display:flex;flex-direction:column;align-items:center;justify-content:center;width:52px;height:76px;padding:0;border:1px solid #ccc;box-shadow:0 3px 8px #0006}
+.pc span{font-size:28px;line-height:1}.pc.trump{border:3px solid var(--gold)}.over{margin-top:-48px;transform:rotate(12deg)}
+.back{width:28px;height:42px;border-radius:5px;border:2px solid #fff;background:repeating-linear-gradient(45deg,#a81f2c 0 4px,#6d111b 4px 8px)}
+.grid.chk{border:6px solid #7a4a1d;border-radius:8px}.grid.chk .light{background:#f0d9b5}.grid.chk .dark{background:#b58863}
+.grid.chk .last{box-shadow:inset 0 0 0 4px var(--gold)}.grid.chk .sel{background:var(--gold)}.grid.chk .can{background:#6fcf5f}
 </style>
 </head>
 <body>
@@ -389,73 +403,6 @@ const majority = v => {
 };
 
 Object.assign(EXTRA, {
-  sea: {
-    fresh(){ return {ships:[fleet(), fleet()], shots:[".".repeat(100), ".".repeat(100)]}; },
-    move(s, i, me){
-      if (s.turn !== me || s.shots[me][i] !== ".") return false;
-      const hit = s.ships[1-me][i] !== ".";
-      s.shots[me] = put(s.shots[me], i, hit ? "X" : "o");
-      if (!hit) s.turn = 1-me;
-      else if ([...s.ships[1-me]].every((c,j) => c === "." || s.shots[me][j] === "X")) s.win = me;
-    },
-    view(s, me){
-      const mark = v => v === "X" ? "✕" : v === "o" ? "•" : "";
-      app.append(el("p","Поле суперника"), grid(10,100,(b,i) => {
-        const v = s.shots[me][i];
-        if (v === "X") b.className = "hit";
-        b.textContent = mark(v);
-        b.onclick = () => move(i);
-      },"sea"), el("p","Твій флот"), grid(10,100,(b,i) => {
-        const v = s.shots[1-me][i];
-        if (s.ships[me][i] !== ".") b.className = v === "X" ? "hit" : "ship";
-        b.textContent = mark(v);
-      },"sea"));
-    }
-  },
-  domino: {
-    fresh(n){
-      const d = [];
-      for (let a=0;a<7;a++) for (let b=a;b<7;b++) d.push(""+a+b);
-      shuffle(d);
-      return {turn:Math.floor(Math.random()*n), passes:0, chain:"", hands:[...Array(n)].map(() => d.splice(0,7).join(",")), pile:d.join(",")};
-    },
-    move(s, {tile, side}, me){
-      if (s.turn !== me) return false;
-      const hand = list(s.hands[me]), chain = list(s.chain), pile = list(s.pile);
-      let next = true;
-      if (tile) {
-        if (!hand.includes(tile) || !fits(tile, s.chain).includes(side)) return false;
-        if (!chain.length) chain.push(tile);
-        else if (side === "L") chain.unshift(tile[1] === chain[0][0] ? tile : flip(tile));
-        else chain.push(tile[0] === chain[chain.length-1][1] ? tile : flip(tile));
-        hand.splice(hand.indexOf(tile),1);
-        s.passes = 0;
-      } else if (pile.length) { hand.push(pile.pop()); next = false; }
-      else s.passes++;
-      s.hands[me] = hand.join(",");
-      s.chain = chain.join(",");
-      s.pile = pile.join(",");
-      if (!hand.length) s.win = me;
-      else if (s.passes >= s.hands.length) { const p = s.hands.map(pips); s.win = p.indexOf(Math.min(...p)); }
-      else if (next) s.turn = (me+1) % s.hands.length;
-    },
-    view(s, me, room){
-      room.p.forEach((p,i) => app.append(card(p, "Кісток: " + list(s.hands[i]).length, s.win === -1 && s.turn === i)));
-      const table = el("div", "", null, "chain"), hand = el("div", "", null, "hand");
-      list(s.chain).forEach(t => table.append(el("span", t[0]+" | "+t[1], null, "tile")));
-      const mine = list(s.hands[me]), my = s.turn === me && s.win === -1;
-      mine.forEach(t => {
-        const sides = fits(t, s.chain);
-        (sides.length ? sides : [""]).forEach(side => {
-          const b = el("button", t[0]+" | "+t[1] + (sides.length > 1 ? (side === "L" ? " ⬅" : " ➡") : ""), () => move({tile:t, side}), "tile");
-          b.disabled = !my || !side;
-          hand.append(b);
-        });
-      });
-      app.append(table, hand);
-      if (my && !mine.some(t => fits(t, s.chain).length)) app.append(el("button", s.pile ? "Взяти з базару" : "Пропустити", () => move({})));
-    }
-  },
   mafia: {
     fresh(n){
       const roles = shuffle([..."M".repeat(n >= 7 ? 2 : 1) + "DS" + "C".repeat(n - (n >= 7 ? 4 : 3))]).join("");
@@ -634,7 +581,8 @@ function render(room){
     if (multi && me === 0 && room.p.length >= min) app.append(el("button","▶️ Почати гру", start));
   } else {
     if (!multi) room.p.forEach((p,i) => app.append(card(p, "", s.win === -1 && s.turn === i)));
-    if (room.game !== "mafia") {
+    if (room.game === "sea" && s.win === -1 && !(s.ships?.[0] && s.ships?.[1])) app.append(el("h3","⚓ Розстановка флоту"));
+    else if (room.game !== "mafia") {
       app.append(el("h3", s.win === -1 ? (s.turn === me ? "Твій хід" : "Ходить " + room.p[s.turn].name)
         : !multi && s.win === 2 ? "Нічия" : s.win === me ? "🏆 Ти переміг!" : "Переміг " + room.p[s.win].name));
       if (s.win === me && !localStorage["w"+s.id]) { localStorage["w"+s.id] = 1; localStorage.wins = +(localStorage.wins || 0) + 1; }
@@ -644,6 +592,179 @@ function render(room){
   }
   app.append(el("button","🚪 Вийти й закрити кімнату", () => leave().catch(fail)));
 }
+
+const DOMINO = {
+    fresh(n){
+      const d = [];
+      for (let a=0;a<7;a++) for (let b=a;b<7;b++) d.push(""+a+b);
+      shuffle(d);
+      return {turn:Math.floor(Math.random()*n), passes:0, chain:"", hands:[...Array(n)].map(() => d.splice(0,7).join(",")), pile:d.join(",")};
+    },
+    move(s, {tile, side}, me){
+      if (s.turn !== me) return false;
+      const hand = list(s.hands[me]), chain = list(s.chain), pile = list(s.pile);
+      let next = true;
+      if (tile) {
+        if (!hand.includes(tile) || !fits(tile, s.chain).includes(side)) return false;
+        if (!chain.length) chain.push(tile);
+        else if (side === "L") chain.unshift(tile[1] === chain[0][0] ? tile : flip(tile));
+        else chain.push(tile[0] === chain[chain.length-1][1] ? tile : flip(tile));
+        hand.splice(hand.indexOf(tile),1);
+        s.passes = 0;
+      } else if (pile.length) { hand.push(pile.pop()); next = false; }
+      else s.passes++;
+      s.hands[me] = hand.join(",");
+      s.chain = chain.join(",");
+      s.pile = pile.join(",");
+      if (!hand.length) s.win = me;
+      else if (s.passes >= s.hands.length) { const p = s.hands.map(pips); s.win = p.indexOf(Math.min(...p)); }
+      else if (next) s.turn = (me+1) % s.hands.length;
+    }
+};
+// ===== Оформлення ігор =====
+const SIZES = [4,3,3,2,2,2,1,1,1,1];
+let draft = {id:""};
+function shipCells(b, i, len, hor){
+  const x = i%10, y = Math.floor(i/10);
+  if (hor ? x+len > 10 : y+len > 10) return null;
+  const cells = [...Array(len)].map((_,k) => i + k*(hor ? 1 : 10));
+  const free = cells.every(c => [-1,0,1].every(dy => [-1,0,1].every(dx => {
+    const nx = c%10+dx, ny = Math.floor(c/10)+dy;
+    return nx<0 || nx>9 || ny<0 || ny>9 || b[ny*10+nx] === ".";
+  })));
+  return free ? cells : null;
+}
+function placer(s){
+  if (draft.id !== s.id) draft = {id:s.id, b:".".repeat(100), hor:true};
+  const box = el("div");
+  const draw = () => {
+    const next = SIZES.findIndex((_,k) => !draft.b.includes(String(k)));
+    box.replaceChildren(
+      el("h3", next < 0 ? "Флот готовий ⚓" : "Постав корабель: " + "🟦".repeat(SIZES[next])),
+      el("p","Торкнись клітинки. Торкнись корабля, щоб прибрати."),
+      grid(10,100,(b,i) => {
+        const v = draft.b[i];
+        if (v !== ".") b.className = "ship";
+        b.onclick = () => {
+          if (draft.b[i] !== ".") draft.b = draft.b.replaceAll(draft.b[i], ".");
+          else if (next >= 0) shipCells(draft.b, i, SIZES[next], draft.hor)?.forEach(c => draft.b = put(draft.b, c, String(next)));
+          draw();
+        };
+      },"sea"),
+      el("button", draft.hor ? "↔️ Горизонтально (змінити)" : "↕️ Вертикально (змінити)", () => { draft.hor = !draft.hor; draw(); }),
+      el("button","🎲 Випадково", () => { draft.b = fleet(); draw(); }),
+      el("button","🗑 Очистити", () => { draft.b = ".".repeat(100); draw(); }));
+    if (next < 0) box.append(el("button","✅ Готовий до бою", () => move({ships:draft.b}), "go"));
+  };
+  draw();
+  return box;
+}
+const sunk = (ships, shots, i) => [...ships].every((c,j) => c !== ships[i] || shots[j] === "X");
+function seaBoard(s, owner, me){
+  const shooter = 1-owner, mine = owner === me;
+  return grid(10,100,(b,i) => {
+    const v = s.shots[shooter][i], ship = s.ships[owner][i];
+    b.className = "water";
+    if (mine && ship !== ".") b.className = "ship";
+    if (v === "o") b.textContent = "•";
+    if (v === "X") { const dead = sunk(s.ships[owner], s.shots[shooter], i); b.className = dead ? "dead" : "hit"; b.textContent = dead ? "☠️" : "🔥"; }
+    if (!mine) b.onclick = () => move(i);
+  },"sea");
+}
+function tileFace(t, cls){
+  const DOTS = ["", "4", "26", "246", "0268", "02468", "023568"];
+  const d = el("div","",null,"bone " + (cls || ""));
+  [t[0],t[1]].forEach(n => {
+    const half = el("div","",null,"half");
+    for (let k=0;k<9;k++) half.append(el("i","",null, DOTS[+n].includes(String(k)) ? "dot" : ""));
+    d.append(half);
+  });
+  return d;
+}
+Object.assign(EXTRA, {
+  sea: {
+    fresh(){ return {ships:["",""], shots:[".".repeat(100), ".".repeat(100)]}; },
+    move(s, i, me){
+      if (i.ships) {
+        if (s.ships[me] || [...i.ships].filter(c => c !== ".").length !== 20) return false;
+        s.ships[me] = i.ships;
+        return;
+      }
+      if (!s.ships[0] || !s.ships[1] || s.turn !== me || s.shots[me][i] !== ".") return false;
+      const hit = s.ships[1-me][i] !== ".";
+      s.shots[me] = put(s.shots[me], i, hit ? "X" : "o");
+      if (!hit) s.turn = 1-me;
+      else if ([...s.ships[1-me]].every((c,j) => c === "." || s.shots[me][j] === "X")) s.win = me;
+    },
+    view(s, me){
+      if (!s.ships[me]) return app.append(placer(s));
+      if (!s.ships[1-me]) return app.append(el("p","Чекаємо, поки суперник розставить флот…"), seaBoard(s, me, me));
+      app.append(el("p","🎯 Поле суперника"), seaBoard(s, 1-me, me), el("p","⚓ Твій флот"), seaBoard(s, me, me));
+    }
+  },
+  domino: {
+    fresh: DOMINO.fresh,
+    move: DOMINO.move,
+    view(s, me, room){
+      room.p.forEach((p,i) => app.append(card(p, "Кісток: " + list(s.hands[i]).length, s.win === -1 && s.turn === i)));
+      const table = el("div","",null,"felt"), hand = el("div","",null,"hand"), choose = el("div");
+      list(s.chain).forEach(t => table.append(tileFace(t, t[0] === t[1] ? "" : "flat")));
+      const my = s.turn === me && s.win === -1, mine = list(s.hands[me]);
+      mine.forEach(t => {
+        const sides = fits(t, s.chain), b = tileFace(t, my && sides.length ? "play" : "off");
+        if (my && sides.length) b.onclick = () => {
+          if (sides.length === 1 || list(s.chain).length === 0) return move({tile:t, side:sides[0]});
+          choose.replaceChildren(el("button","⬅️ Ліворуч", () => move({tile:t, side:"L"})), el("button","Праворуч ➡️", () => move({tile:t, side:"R"})));
+        };
+        hand.append(b);
+      });
+      app.append(table, el("p","На базарі: " + list(s.pile).length), hand, choose);
+      if (my && !mine.some(t => fits(t, s.chain).length)) app.append(el("button", s.pile ? "🛒 Взяти з базару" : "⏭ Пропустити", () => move({})));
+    }
+  }
+});
+EXTRA.durak.view = (s, me) => {
+  const face = (c, cls) => {
+    const d = el("div","",null,"pc " + ("♥♦".includes(c[1]) ? "redc " : "") + (cls || ""));
+    d.append(el("b", cardName(c).slice(0,-1)), el("span", c[1] + "\uFE0E"));
+    return d;
+  };
+  const table = el("div","",null,"felt"), hand = el("div","",null,"hand"), backs = el("div","",null,"hand");
+  list(s.hands[1-me]).forEach(() => backs.append(el("div","",null,"back")));
+  pairs(s.table).forEach(([a,d]) => {
+    const box = el("div","",null,"pair");
+    box.append(face(a));
+    if (d) box.append(face(d,"over"));
+    table.append(box);
+  });
+  list(s.hands[me]).sort((a,b) => (a[1] === s.trump) - (b[1] === s.trump) || RANKS.indexOf(a[0]) - RANKS.indexOf(b[0])).forEach(c => {
+    const d = face(c, c[1] === s.trump ? "trump" : "");
+    d.onclick = () => move(c);
+    hand.append(d);
+  });
+  app.append(backs, table, el("p","Козир " + s.trump + "\uFE0E · у колоді " + list(s.deck).length), hand);
+  if (s.turn === me && s.table && s.win === -1) app.append(el("button", me === s.att ? "✅ Бито" : "🤲 Беру", () => move(me === s.att ? "done" : "take"), "go"));
+};
+// підсвітка останнього ходу
+["chess","chk"].forEach(g => {
+  const {move:step, view} = EXTRA[g];
+  EXTRA[g].move = (s, i, me) => { const r = step(s, i, me); if (r !== false) s.lm = i.join(","); return r; };
+  EXTRA[g].view = (s, me) => {
+    view(s, me);
+    const cells = app.lastChild.children;
+    list(s.lm).forEach(i => cells[me === 1 ? 63 - i : +i].classList.add("last"));
+  };
+});
+const croc = {move:EXTRA.croc.move, view:EXTRA.croc.view};
+EXTRA.croc.move = (s, a, me) => {
+  if (!a.clear) return croc.move(s, a, me);
+  if (s.turn !== me) return false;
+  s.draw = "";
+};
+EXTRA.croc.view = (s, me) => {
+  croc.view(s, me);
+  if (s.turn === me && s.win === -1) app.append(el("button","🧽 Стерти малюнок", () => move({clear:true})));
+};
 
 home();
 const param = tg?.initDataUnsafe?.start_param;
