@@ -21,6 +21,10 @@ button{background:var(--card);color:var(--ink);font-weight:600}
 .sea button{font-size:14px}
 .x{color:var(--red)}.o{color:var(--blue)}
 .grid .r{background:var(--red)}.grid .b{background:var(--blue)}
+.chain,.hand{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin:12px 0}
+.tile{width:auto;margin:0;padding:8px 10px;border-radius:6px;background:var(--card);color:var(--ink);font-weight:700}
+.hand button:disabled{opacity:.45}
+.who{background:#ffffff18;border-radius:6px;padding:10px;margin:5px 0}
 .grid .ship{background:#6d7f86}.grid .hit{background:var(--red);color:#fff}
 </style>
 </head>
@@ -28,7 +32,7 @@ button{background:var(--card);color:var(--ink);font-weight:600}
 <main id="app">Завантаження…</main>
 <script>
 // Посилання на Mini App з BotFather, напр. https://t.me/MyBot/games
-const APP_LINK = "";
+const APP_LINK = "https://t.me/SimonUkraineBot/simon";
 
 firebase.initializeApp({
   apiKey: "AIzaSyDcj91a0bDqvivhcr-3Ow6jjLOrDr6wm6I",
@@ -45,7 +49,7 @@ let uid = tg?.initDataUnsafe?.user?.id;
 if (!uid) uid = sessionStorage.uid || (sessionStorage.uid = "g" + Math.random().toString(36).slice(2,9));
 uid = String(uid);
 const myName = tg?.initDataUnsafe?.user?.first_name || "Гравець";
-const GAMES = {ttt:"Хрестики-нулики", c4:"4 в ряд", sea:"Морський бій"};
+const GAMES = {ttt:"Хрестики-нулики", c4:"4 в ряд", sea:"Морський бій", domino:"Доміно"};
 const app = document.getElementById("app");
 let ref = null, code = "";
 
@@ -80,6 +84,7 @@ function fleet(){
 }
 function fresh(game, turn){
   const s = {turn, win:-1};
+  if (game === "domino") s.turn = 0;
   if (game === "ttt") s.board = ".".repeat(9);
   if (game === "c4") s.board = ".".repeat(42);
   if (game === "sea") { s.ships = [fleet(), fleet()]; s.shots = [".".repeat(100), ".".repeat(100)]; }
@@ -98,24 +103,26 @@ function home(){
 
 async function create(game){
   const c = Math.random().toString(36).slice(2,8).toUpperCase();
-  await db.ref("rooms/"+c).set({game, p:[{id:uid, name:myName}], s:fresh(game,0)});
-  open(c);
+  await enter(c, game);
 }
 async function join(c){
   c = c.trim().toUpperCase();
   if (!/^[A-Z0-9]{4,8}$/.test(c)) return alert("Перевір код кімнати");
+  if (!(await db.ref("rooms/"+c).get()).exists()) return alert("Такої кімнати немає");
+  await enter(c);
+}
+async function enter(c, game){
   const r = db.ref("rooms/"+c);
-  if (!(await r.get()).exists()) return alert("Такої кімнати немає");
-  await r.transaction(room => {
-    if (!room) return room;
+  const res = await r.transaction(room => {
+    if (!room) return game ? {game, p:[{id:uid, name:myName}], s:fresh(game,0)} : room;
     if (!room.p.some(p => p.id === uid)) {
-      if (room.p.length > 1) return;
+      const dom = room.game === "domino";
+      if (room.p.length >= (dom ? 4 : 2) || (dom && room.s.hands)) return;
       room.p.push({id:uid, name:myName});
     }
     return room;
   });
-  const room = (await r.get()).val();
-  if (!room?.p.some(p => p.id === uid)) return alert("Кімната вже зайнята");
+  if (!res.snapshot.val()?.p.some(p => p.id === uid)) return alert("Кімната вже зайнята або гра почалась");
   open(c);
 }
 function open(c){
@@ -168,6 +175,84 @@ function move(i){
   });
 }
 
+// Доміно: кістка це дві цифри, руки та ланцюг зберігаються рядками
+const list = x => x ? x.split(",") : [];
+function deal(n){
+  const d = [];
+  for (let a=0;a<7;a++) for (let b=a;b<7;b++) d.push(""+a+b);
+  for (let i=d.length-1;i>0;i--) { const j = Math.floor(Math.random()*(i+1)); [d[i],d[j]] = [d[j],d[i]]; }
+  return {turn:Math.floor(Math.random()*n), win:-1, passes:0, chain:"",
+    hands:[...Array(n)].map(() => d.splice(0,7).join(",")), pile:d.join(",")};
+}
+function fits(tile, chain){
+  const c = list(chain);
+  if (!c.length) return ["R"];
+  const out = [];
+  if (tile.includes(c[0][0])) out.push("L");
+  if (tile.includes(c[c.length-1][1])) out.push("R");
+  return out;
+}
+const flip = t => t[1] + t[0];
+const pips = h => list(h).reduce((n,t) => n + +t[0] + +t[1], 0);
+function domino(kind, tile, side){
+  ref.transaction(room => {
+    if (!room) return room;
+    let action = kind;
+    const s = room.s, me = room.p.findIndex(p => p.id === uid);
+    if (s.turn !== me || s.win !== -1) return;
+    const hand = list(s.hands[me]), chain = list(s.chain), pile = list(s.pile);
+    if (action === "play") {
+      if (!hand.includes(tile) || !fits(tile, s.chain).includes(side)) return;
+      if (!chain.length) chain.push(tile);
+      else if (side === "L") { const end = chain[0][0]; chain.unshift(tile[1] === end ? tile : flip(tile)); }
+      else { const end = chain[chain.length-1][1]; chain.push(tile[0] === end ? tile : flip(tile)); }
+      hand.splice(hand.indexOf(tile),1);
+      s.passes = 0;
+    } else if (pile.length) hand.push(pile.pop());
+    else { s.passes++; action = "pass"; }
+    s.hands[me] = hand.join(",");
+    s.chain = chain.join(",");
+    s.pile = pile.join(",");
+    if (!hand.length) s.win = me;
+    else if (s.passes >= room.p.length) {
+      const score = s.hands.map(pips);
+      s.win = score.indexOf(Math.min(...score));
+    } else if (action !== "take") s.turn = (me+1) % room.p.length;
+    return room;
+  });
+}
+function renderDomino(room, me){
+  const s = room.s;
+  room.p.forEach((p,i) => app.append(el("div", (s.win === -1 && s.turn === i ? "👉 " : "") + p.name + ": " + list(s.hands[i]).length + " кісток", null, "who")));
+  if (s.win !== -1) app.append(el("p", s.win === me ? "🏆 Ти переміг!" : "🏆 Переміг " + room.p[s.win].name));
+  const table = el("div", "", null, "chain");
+  list(s.chain).forEach(t => table.append(el("span", t[0]+" | "+t[1], null, "tile")));
+  const hand = el("div", "", null, "hand");
+  const mine = list(s.hands[me]), myTurn = s.turn === me && s.win === -1;
+  mine.forEach(t => fits(t, s.chain).forEach((side,_,all) => {
+    const label = t[0]+" | "+t[1] + (all.length > 1 ? (side === "L" ? " ліворуч" : " праворуч") : "");
+    const b = el("button", label, () => domino("play", t, side), "tile");
+    b.disabled = !myTurn;
+    hand.append(b);
+  }));
+  mine.filter(t => !fits(t, s.chain).length).forEach(t => {
+    const b = el("button", t[0]+" | "+t[1], null, "tile");
+    b.disabled = true;
+    hand.append(b);
+  });
+  app.append(table, hand);
+  if (myTurn && !mine.some(t => fits(t, s.chain).length))
+    app.append(el("button", s.pile ? "Взяти з базару" : "Пропустити хід", () => domino("take")));
+}
+function start(){
+  ref.transaction(r => {
+    if (!r) return r;
+    if (r.p.length < 2 || (r.s.hands && r.s.win === -1)) return;
+    r.s = deal(r.p.length);
+    return r;
+  });
+}
+
 function grid(cols, count, paint, cls){
   const g = el("div", "", null, "grid " + cls);
   g.style.gridTemplateColumns = `repeat(${cols},1fr)`;
@@ -188,8 +273,15 @@ function invite(){
 function render(room){
   const me = room.p.findIndex(p => p.id === uid), s = room.s;
   app.replaceChildren(el("h1", GAMES[room.game]));
-  if (room.p.length < 2) {
-    app.append(el("p","Код кімнати: " + code), el("button","Запросити друга", invite));
+  const dom = room.game === "domino";
+  if (dom ? !s.hands : room.p.length < 2) {
+    app.append(el("p","Код кімнати: " + code));
+    room.p.forEach((p,i) => app.append(el("div", (i ? "🎲 " : "👑 ") + p.name, null, "who")));
+    app.append(el("p", dom ? "Гравців: " + room.p.length + " з 4" : "Чекаємо на друга"), el("button","Запросити друга", invite));
+    if (dom && me === 0 && room.p.length > 1) app.append(el("button","Почати гру", start));
+  } else if (dom) {
+    renderDomino(room, me);
+    if (s.win !== -1) app.append(el("button","Зіграти ще", start));
   } else {
     let status = s.turn === me ? "Твій хід" : "Ходить " + room.p[s.turn].name;
     if (s.win !== -1) status = s.win === 2 ? "Нічия" : s.win === me ? "Ти переміг!" : "Переміг " + room.p[s.win].name;
@@ -229,8 +321,12 @@ function render(room){
 }
 
 home();
-const start = tg?.initDataUnsafe?.start_param;
-if (start) join(start).catch(fail);
+const param = tg?.initDataUnsafe?.start_param;
+if (param) {
+  const [a, b] = param.split("_");
+  if (b && GAMES[a]) enter(b.toUpperCase(), a).catch(fail);
+  else join(a).catch(fail);
+}
 </script>
 </body>
 </html>
