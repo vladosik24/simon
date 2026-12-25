@@ -154,17 +154,11 @@ function home(){
   ref = null;
   const logo = el("img", "", null, "logo");
   logo.src = "logo.jpg"; logo.alt = "Simon";
-  const menu = el("div", "", null, "menu");
-  for (const g in GAMES) {
-    const btn = el("button", GAMES[g], () => create(g).catch(fail));
-    btn.prepend(el("b", ICONS[g]));
-    menu.append(btn);
-  }
   const input = el("input");
   input.placeholder = "Код кімнати";
   app.replaceChildren(logo, el("h1","Зимові ігри з друзями"),
     card(self, "🏆 Перемог на цьому пристрої: " + (localStorage.wins || 0)),
-    menu, input, el("button","🔑 Приєднатися за кодом", () => join(input.value).catch(fail)));
+    el("p","Нову гру запускай командою в боті, напр. !доміно"), input, el("button","🔑 Приєднатися за кодом", () => join(input.value).catch(fail)));
 }
 async function create(game){
   const c = Math.random().toString(36).slice(2,8).toUpperCase();
