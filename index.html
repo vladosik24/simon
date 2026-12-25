@@ -7,13 +7,650 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<link rel="stylesheet" href="style.css?v=3">
+<style>
+:root{--txt:#eef6ff;--ink:#07152e;--neon:#4fd2ff;--red:#ff3b47;--blue:#2e8bff;--green:#2fd45a;--gold:#ffd23f}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;min-height:100vh;background:radial-gradient(circle at 50% 0,#173d7a,#07152e 60%,#030918);color:var(--txt);font-family:system-ui,sans-serif;text-align:center}
+main{max-width:420px;margin:auto}
+h1{font-size:28px;margin:8px 0 14px;text-shadow:0 0 14px var(--neon)}
+button,input{font:inherit;border:1px solid #4fd2ff66;border-radius:14px;padding:13px;width:100%;margin:5px 0;background:linear-gradient(#1d4580,#0d2450);color:var(--txt)}
+button{font-weight:700;transition:transform .12s}button:active{transform:scale(.93)}
+input{text-align:center;text-transform:uppercase;background:#06122a}
+.logo{width:190px;height:190px;border-radius:50%;object-fit:cover;box-shadow:0 0 30px var(--neon);animation:float 4s ease-in-out infinite}
+.menu{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.menu button{margin:0;border-width:2px;padding:16px 6px}
+.menu button b{display:block;font-size:32px}
+.menu button:nth-child(4n+1){border-color:var(--red)}.menu button:nth-child(4n+2){border-color:var(--blue)}
+.menu button:nth-child(4n+3){border-color:var(--green)}.menu button:nth-child(4n){border-color:var(--gold)}
+.who{display:flex;align-items:center;gap:10px;text-align:left;background:#ffffff14;border:1px solid #ffffff2e;border-radius:16px;padding:8px 12px;margin:6px 0}
+.who.turn{border-color:var(--gold);box-shadow:0 0 14px var(--gold)}
+.ava{width:44px;height:44px;flex:none;border-radius:50%;border:2px solid var(--neon);display:grid;place-items:center;background:#14356b;object-fit:cover;font-weight:700}
+.who small{display:block;opacity:.7}
+.code{font-size:36px;font-weight:800;letter-spacing:6px;color:var(--gold);text-shadow:0 0 16px var(--gold);margin:10px}
+.grid{display:grid;gap:3px;margin:10px 0}
+.grid button{padding:0;margin:0;aspect-ratio:1;min-width:0;border-radius:6px;font-size:clamp(14px,7vw,32px)}
+.c4 button{border-radius:50%}.sea button,.gom button{font-size:15px}
+.rev button{background:#0f6b45}
+.x{color:var(--red)}.o{color:var(--neon)}
+.grid .r{background:var(--red);box-shadow:0 0 8px var(--red)}.grid .b{background:var(--blue);box-shadow:0 0 8px var(--blue)}
+.grid .ship{background:#6d86a8}.grid .hit{background:var(--red)}
+.chain,.hand{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin:12px 0}
+.tile{width:auto;margin:0;padding:8px 10px;background:#eef6ff;color:var(--ink);font-weight:700}
+.hand button:disabled{opacity:.45}
+.snow{position:fixed;top:-20px;pointer-events:none;animation:fall linear infinite}
+@keyframes fall{to{transform:translate(30px,105vh) rotate(360deg)}}
+@keyframes float{50%{transform:translateY(-8px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}.snow{display:none}}
+.chk{gap:0}.grid.chk button{border-radius:0;border:0;position:relative}
+.grid.chk .light{background:#cfe6ff}.grid.chk .dark{background:#1d4580}
+.man{position:absolute;inset:10%;border-radius:50%;display:grid;place-items:center;color:var(--gold);box-shadow:0 3px 4px #0008}
+.man.p0{background:#fff}.man.p1{background:var(--red)}
+.grid.chk .sel{background:var(--gold)}.grid.chk .can{background:var(--green)}
+.pc{display:inline-block;background:#fff;color:#07152e;border-radius:8px;padding:14px 8px;min-width:46px;font-size:20px;font-weight:800}
+.redc{color:#d6121f}.pair{display:flex;flex-direction:column;gap:3px}
+canvas{width:100%;background:#fff;border-radius:16px;touch-action:none}
+.opt{width:48%;margin:1%}
+.fig{font-size:9vw;line-height:1}@media(min-width:440px){.fig{font-size:40px}}
+.f0{color:#fff;text-shadow:0 0 3px #000,0 0 3px #000}.f1{color:#000;text-shadow:0 0 3px #fff}
+</style>
 </head>
 <body>
 <main id="app">Завантаження…</main>
-<script src="config.js?v=3"></script>
-<script src="games.js?v=3"></script>
-<script src="newgames.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script>
+// Посилання на Mini App з BotFather, напр. https://t.me/MyBot/games
+const APP_LINK = "https://t.me/SimonUkraineBot/simon";
+
+firebase.initializeApp({
+  apiKey: "AIzaSyDcj91a0bDqvivhcr-3Ow6jjLOrDr6wm6I",
+  authDomain: "hortytsia.firebaseapp.com",
+  databaseURL: "https://hortytsia-default-rtdb.firebaseio.com",
+  projectId: "hortytsia",
+  appId: "1:405807124312:web:10262e10ff8756a33d1f2d"
+});
+const db = firebase.database();
+const tg = window.Telegram?.WebApp;
+tg?.ready(); tg?.expand();
+
+let uid = tg?.initDataUnsafe?.user?.id;
+if (!uid) uid = sessionStorage.uid || (sessionStorage.uid = "g" + Math.random().toString(36).slice(2,9));
+uid = String(uid);
+const myName = tg?.initDataUnsafe?.user?.first_name || "Гравець";
+const GAMES = {mafia:"Мафія", durak:"Дурень", chk:"Шашки", chess:"Шахи", croc:"Крокодил", domino:"Доміно", sea:"Морський бій"};
+const ICONS = {mafia:"🕵️", durak:"🃏", chk:"♟", chess:"♞", croc:"🐊", domino:"🎲", sea:"🚢"};
+const app = document.getElementById("app");
+const user = tg?.initDataUnsafe?.user || {};
+const self = {id:uid, name:myName, username:user.username || "", photo:user.photo_url || ""};
+tg?.setHeaderColor?.("#07152e");
+for (let i=0;i<30;i++) {
+  const f = document.createElement("span");
+  f.className = "snow"; f.textContent = "❄";
+  f.style.cssText = `left:${Math.random()*100}vw;font-size:${8+Math.random()*14}px;opacity:${.2+Math.random()*.6};animation-duration:${6+Math.random()*9}s;animation-delay:-${Math.random()*15}s`;
+  document.body.append(f);
+}
+
+// Шашки, Дурень, Крокодил
+const DIRS = [[1,1],[-1,1],[1,-1],[-1,-1]];
+const side = c => c === "." ? -1 : "wW".includes(c) ? 0 : 1;
+function steps(b, from){
+  const c = b[from], me = side(c), king = c === c.toUpperCase(), out = [];
+  for (const [dx,dy] of DIRS) {
+    let x = from%8+dx, y = Math.floor(from/8)+dy, cap = -1;
+    while (x>=0 && x<8 && y>=0 && y<8) {
+      const j = y*8+x;
+      if (b[j] !== ".") {
+        if (side(b[j]) === me || cap >= 0) break;
+        cap = j;
+      } else {
+        if (cap >= 0 || king || dy === (me ? 1 : -1)) out.push({to:j, cap});
+        if (!king) break;
+      }
+      if (!king && (cap < 0 || cap !== j)) break;
+      x += dx; y += dy;
+    }
+  }
+  return out;
+}
+function legal(b, me, only){
+  const all = [];
+  for (let i=0;i<64;i++) if (side(b[i]) === me && (only < 0 || only === i)) steps(b,i).forEach(m => all.push({from:i, ...m}));
+  const caps = all.filter(m => m.cap >= 0);
+  return caps.length || only >= 0 ? caps : all;
+}
+
+const RANKS = "6789TJQKA";
+const cardName = c => (c[0] === "T" ? "10" : c[0]) + c[1];
+const pairs = t => list(t).map(p => p.split(":"));
+const beats = (d,a,trump) => d[1] === a[1] ? RANKS.indexOf(d[0]) > RANKS.indexOf(a[0]) : d[1] === trump;
+function refill(s, order){
+  const deck = list(s.deck);
+  for (const p of order) {
+    const h = list(s.hands[p]);
+    while (h.length < 6 && deck.length) h.push(deck.shift());
+    s.hands[p] = h.join(",");
+  }
+  s.deck = deck.join(",");
+}
+
+const WORDS = ["кіт","сонце","будинок","ялинка","сніговик","риба","машина","квітка","літак","слон","гриб","корона","окуляри","ракета","піца","жираф","парасоля","замок"];
+const shuffle = a => a.sort(() => Math.random()-.5);
+function newWord(){
+  const options = shuffle([...WORDS]).slice(0,6);
+  return {word:options[Math.floor(Math.random()*6)], options:options.join(","), draw:""};
+}
+
+let sel = -1;
+const EXTRA = {
+  chk: {
+    fresh(){
+      return {from:-1, board:[...Array(64)].map((_,i) => (i%8 + Math.floor(i/8))%2 === 0 ? "." : i < 24 ? "b" : i >= 40 ? "w" : ".").join("")};
+    },
+    move(s, [from,to], me){
+      if (s.turn !== me) return false;
+      const m = legal(s.board, me, s.from).find(m => m.from === from && m.to === to);
+      if (!m) return false;
+      let c = s.board[from];
+      if (Math.floor(to/8) === (me ? 7 : 0)) c = c.toUpperCase();
+      s.board = put(put(s.board, from, "."), to, c);
+      if (m.cap >= 0) {
+        s.board = put(s.board, m.cap, ".");
+        if (steps(s.board, to).some(n => n.cap >= 0)) { s.from = to; return; }
+      }
+      s.from = -1; s.turn = 1-me;
+      if (!legal(s.board, 1-me, -1).length) s.win = me;
+    },
+    view(s, me){
+      sel = s.from;
+      const moves = s.turn === me && s.win === -1 ? legal(s.board, me, s.from) : [];
+      const at = k => me === 1 ? 63-k : k;
+      let cells;
+      const mark = () => cells.forEach((b,k) => {
+        const i = at(k);
+        b.classList.toggle("sel", i === sel);
+        b.classList.toggle("can", moves.some(m => m.from === sel && m.to === i));
+      });
+      const g = grid(8,64,(b,k) => {
+        const i = at(k), c = s.board[i];
+        b.className = (i%8 + Math.floor(i/8))%2 ? "dark" : "light";
+        if (c !== ".") b.append(el("span", c === c.toUpperCase() ? "♛" : "", null, "man p" + side(c)));
+        b.onclick = () => {
+          if (moves.some(m => m.from === sel && m.to === i)) return move([sel,i]);
+          if (moves.some(m => m.from === i)) { sel = i; mark(); }
+        };
+      }, "chk");
+      cells = [...g.children];
+      mark();
+      app.append(el("p", "Твої шашки: " + (me ? "червоні" : "білі")), g);
+    }
+  },
+  durak: {
+    fresh(){
+      const deck = shuffle([..."♠♥♦♣"].flatMap(u => [...RANKS].map(r => r+u)));
+      const s = {deck:deck.join(","), trump:deck[35][1], hands:["",""], table:"", att:Math.random() < .5 ? 0 : 1};
+      refill(s, [0,1]);
+      s.turn = s.att;
+      return s;
+    },
+    move(s, c, me){
+      if (s.turn !== me) return false;
+      const t = pairs(s.table), h = list(s.hands[me]), attack = me === s.att, open = t.find(p => !p[1]);
+      if (c === "done" || c === "take") {
+        if (!t.length || (c === "done") !== attack) return false;
+        if (c === "take") s.hands[me] = h.concat(t.flat().filter(Boolean)).join(",");
+        s.table = "";
+        refill(s, [s.att, 1-s.att]);
+        if (c === "done") s.att = 1-s.att;
+        s.turn = s.att;
+      } else {
+        if (!h.includes(c)) return false;
+        if (attack) {
+          if (t.length >= 6 || (t.length && !t.flat().some(x => x && x[0] === c[0]))) return false;
+          t.push([c,""]);
+        } else {
+          if (!open || !beats(c, open[0], s.trump)) return false;
+          open[1] = c;
+        }
+        h.splice(h.indexOf(c),1);
+        s.hands[me] = h.join(",");
+        s.table = t.map(p => p.join(":")).join(",");
+        s.turn = 1-me;
+      }
+      if (!s.deck) {
+        const empty = [0,1].filter(p => !s.hands[p]);
+        if (empty.length) s.win = empty.length === 2 ? 2 : empty[0];
+      }
+    },
+    view(s, me){
+      const face = c => el("span", cardName(c), null, "pc" + ("♥♦".includes(c[1]) ? " redc" : ""));
+      const table = el("div", "", null, "chain");
+      pairs(s.table).forEach(([a,d]) => {
+        const box = el("div", "", null, "pair");
+        box.append(face(a));
+        if (d) box.append(face(d));
+        table.append(box);
+      });
+      const hand = el("div", "", null, "hand");
+      list(s.hands[me]).forEach(c => {
+        const b = face(c);
+        b.onclick = () => move(c);
+        hand.append(b);
+      });
+      app.append(el("p", "Козир " + s.trump + " · у колоді " + list(s.deck).length + " · у суперника " + list(s.hands[1-me]).length), table, hand);
+      if (s.turn === me && s.table && s.win === -1)
+        app.append(el("button", me === s.att ? "✅ Бито" : "🤲 Беру", () => move(me === s.att ? "done" : "take")));
+    }
+  },
+  croc: {
+    fresh(){ return {score:[0,0], last:"", ...newWord()}; },
+    move(s, a, me){
+      if (a.line) {
+        if (s.turn !== me) return false;
+        s.draw += a.line + ";";
+      } else {
+        if (s.turn === me) return false;
+        const ok = a.guess === s.word;
+        if (ok) s.score[me]++;
+        s.last = (ok ? "✅ Вгадано: " : "❌ Не вгадано: ") + s.word;
+        if (s.score[me] >= 5) s.win = me;
+        else { s.turn = me; Object.assign(s, newWord()); }
+      }
+    },
+    view(s, me){
+      const drawer = s.turn === me && s.win === -1;
+      const cv = el("canvas");
+      cv.width = cv.height = 300;
+      const x = cv.getContext("2d");
+      x.lineWidth = 4; x.lineCap = x.lineJoin = "round"; x.strokeStyle = "#07152e";
+      const path = a => { x.beginPath(); x.moveTo(a[0],a[1]); for (let i=2;i<a.length;i+=2) x.lineTo(a[i],a[i+1]); x.stroke(); };
+      s.draw.split(";").filter(Boolean).forEach(l => path(l.split(",").map(Number)));
+      let line = null;
+      const point = e => { const r = cv.getBoundingClientRect(); return [Math.round((e.clientX-r.left)*300/r.width), Math.round((e.clientY-r.top)*300/r.height)]; };
+      if (drawer) {
+        cv.onpointerdown = e => { line = point(e); cv.setPointerCapture(e.pointerId); };
+        cv.onpointermove = e => { if (line) { line.push(...point(e)); path(line.slice(-4)); } };
+        cv.onpointerup = () => { if (line) move({line:line.join(",")}); line = null; };
+      }
+      app.append(el("p", "Рахунок " + s.score[0] + " : " + s.score[1] + " (до 5). " + s.last),
+        el("h3", drawer ? "Намалюй: " + s.word : "Що малює суперник?"), cv);
+      if (!drawer && s.win === -1) list(s.options).forEach(w => app.append(el("button", w, () => move({guess:w}), "opt")));
+    }
+  }
+};
+
+// Шахи, Міни, 21, Вікторина
+const owner = c => c === "." ? -1 : c === c.toUpperCase() ? 0 : 1;
+function pseudo(b, i){
+  const c = b[i], me = owner(c), t = c.toUpperCase(), x = i%8, y = Math.floor(i/8), out = [];
+  const inside = (a,d) => a>=0 && a<8 && d>=0 && d<8;
+  if (t === "P") {
+    const d = me ? 1 : -1;
+    if (inside(x,y+d) && b[i+8*d] === ".") {
+      out.push(i+8*d);
+      if (y === (me ? 1 : 6) && b[i+16*d] === ".") out.push(i+16*d);
+    }
+    for (const dx of [-1,1]) if (inside(x+dx,y+d) && owner(b[i+8*d+dx]) === 1-me) out.push(i+8*d+dx);
+    return out;
+  }
+  const straight = [[1,0],[-1,0],[0,1],[0,-1]], diag = [[1,1],[-1,1],[1,-1],[-1,-1]];
+  const dirs = t === "N" ? [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]] : t === "R" ? straight : t === "B" ? diag : straight.concat(diag);
+  for (const [dx,dy] of dirs) {
+    let a = x+dx, d = y+dy;
+    while (inside(a,d)) {
+      const j = d*8+a;
+      if (owner(b[j]) !== me) out.push(j);
+      if (b[j] !== "." || t === "N" || t === "K") break;
+      a += dx; d += dy;
+    }
+  }
+  return out;
+}
+function inCheck(b, me){
+  const k = b.indexOf(me ? "k" : "K");
+  return [...b].some((c,i) => owner(c) === 1-me && pseudo(b,i).includes(k));
+}
+function after(b, from, to){
+  let c = b[from];
+  if (c.toUpperCase() === "P" && (to < 8 || to > 55)) c = owner(c) ? "q" : "Q";
+  return put(put(b, from, "."), to, c);
+}
+function chessMoves(b, me){
+  const out = [];
+  for (let i=0;i<64;i++) if (owner(b[i]) === me) pseudo(b,i).forEach(to => { if (!inCheck(after(b,i,to), me)) out.push([i,to]); });
+  return out;
+}
+
+let pick = -1;
+Object.assign(EXTRA, {
+  chess: {
+    fresh(){ return {board:"rnbqkbnr" + "p".repeat(8) + ".".repeat(32) + "P".repeat(8) + "RNBQKBNR"}; },
+    move(s, [from,to], me){
+      if (s.turn !== me || !chessMoves(s.board, me).some(m => m[0] === from && m[1] === to)) return false;
+      s.board = after(s.board, from, to);
+      s.turn = 1-me;
+      if (!chessMoves(s.board, 1-me).length) s.win = inCheck(s.board, 1-me) ? me : 2;
+    },
+    view(s, me){
+      pick = -1;
+      const moves = s.turn === me && s.win === -1 ? chessMoves(s.board, me) : [];
+      const at = k => me === 1 ? 63-k : k;
+      let cells;
+      const g = grid(8,64,(b,k) => {
+        const i = at(k), c = s.board[i];
+        b.className = (i%8 + Math.floor(i/8))%2 ? "dark" : "light";
+        if (c !== ".") b.append(el("span", {P:"♟",N:"♞",B:"♝",R:"♜",Q:"♛",K:"♚"}[c.toUpperCase()] + "\uFE0E", null, "fig f" + owner(c)));
+        b.onclick = () => {
+          if (moves.some(m => m[0] === pick && m[1] === i)) return move([pick,i]);
+          if (!moves.some(m => m[0] === i)) return;
+          pick = i;
+          cells.forEach((x,n) => {
+            x.classList.toggle("sel", at(n) === pick);
+            x.classList.toggle("can", moves.some(m => m[0] === pick && m[1] === at(n)));
+          });
+        };
+      }, "chk");
+      cells = [...g.children];
+      app.append(el("p", (me ? "Ти граєш чорними" : "Ти граєш білими") + (s.win === -1 && inCheck(s.board, s.turn) ? " · Шах!" : "")), g);
+    }
+  }
+});
+
+// Морський бій, Доміно, Мафія
+function fleet(){
+  const b = Array(100).fill(".");
+  [4,3,3,2,2,2,1,1,1,1].forEach((len,id) => {
+    for (;;) {
+      const h = Math.random() < .5;
+      const x = Math.floor(Math.random() * (h ? 11-len : 10)), y = Math.floor(Math.random() * (h ? 10 : 11-len));
+      const cells = [...Array(len)].map((_,i) => [x + (h?i:0), y + (h?0:i)]);
+      if (!cells.every(([cx,cy]) => [-1,0,1].every(dx => [-1,0,1].every(dy => {
+        const nx = cx+dx, ny = cy+dy;
+        return nx<0 || nx>9 || ny<0 || ny>9 || b[ny*10+nx] === ".";
+      })))) continue;
+      cells.forEach(([cx,cy]) => b[cy*10+cx] = String(id));
+      break;
+    }
+  });
+  return b.join("");
+}
+const flip = t => t[1] + t[0];
+const pips = h => list(h).reduce((n,t) => n + +t[0] + +t[1], 0);
+function fits(tile, chain){
+  const c = list(chain);
+  if (!c.length) return ["R"];
+  return [tile.includes(c[0][0]) && "L", tile.includes(c[c.length-1][1]) && "R"].filter(Boolean);
+}
+const ROLES = {M:"🔫 Мафія", D:"💉 Лікар", S:"🕵️ Комісар", C:"🧑 Мирний"};
+const actors = s => [...s.roles].map((r,i) => s.alive[i] === "1" && (s.phase === "day" || r !== "C") ? i : -1).filter(i => i >= 0);
+const top = v => {
+  const n = {};
+  v.forEach(t => n[t] = (n[t] || 0) + 1);
+  const max = Math.max(...Object.values(n)), best = Object.keys(n).filter(k => n[k] === max);
+  return best.length === 1 ? +best[0] : -1;
+};
+
+Object.assign(EXTRA, {
+  sea: {
+    fresh(){ return {ships:[fleet(), fleet()], shots:[".".repeat(100), ".".repeat(100)]}; },
+    move(s, i, me){
+      if (s.turn !== me || s.shots[me][i] !== ".") return false;
+      const hit = s.ships[1-me][i] !== ".";
+      s.shots[me] = put(s.shots[me], i, hit ? "X" : "o");
+      if (!hit) s.turn = 1-me;
+      else if ([...s.ships[1-me]].every((c,j) => c === "." || s.shots[me][j] === "X")) s.win = me;
+    },
+    view(s, me){
+      const mark = v => v === "X" ? "✕" : v === "o" ? "•" : "";
+      app.append(el("p","Поле суперника"), grid(10,100,(b,i) => {
+        const v = s.shots[me][i];
+        if (v === "X") b.className = "hit";
+        b.textContent = mark(v);
+        b.onclick = () => move(i);
+      },"sea"), el("p","Твій флот"), grid(10,100,(b,i) => {
+        const v = s.shots[1-me][i];
+        if (s.ships[me][i] !== ".") b.className = v === "X" ? "hit" : "ship";
+        b.textContent = mark(v);
+      },"sea"));
+    }
+  },
+  domino: {
+    fresh(n){
+      const d = [];
+      for (let a=0;a<7;a++) for (let b=a;b<7;b++) d.push(""+a+b);
+      shuffle(d);
+      return {turn:Math.floor(Math.random()*n), passes:0, chain:"", hands:[...Array(n)].map(() => d.splice(0,7).join(",")), pile:d.join(",")};
+    },
+    move(s, {tile, side}, me){
+      if (s.turn !== me) return false;
+      const hand = list(s.hands[me]), chain = list(s.chain), pile = list(s.pile);
+      let next = true;
+      if (tile) {
+        if (!hand.includes(tile) || !fits(tile, s.chain).includes(side)) return false;
+        if (!chain.length) chain.push(tile);
+        else if (side === "L") chain.unshift(tile[1] === chain[0][0] ? tile : flip(tile));
+        else chain.push(tile[0] === chain[chain.length-1][1] ? tile : flip(tile));
+        hand.splice(hand.indexOf(tile),1);
+        s.passes = 0;
+      } else if (pile.length) { hand.push(pile.pop()); next = false; }
+      else s.passes++;
+      s.hands[me] = hand.join(",");
+      s.chain = chain.join(",");
+      s.pile = pile.join(",");
+      if (!hand.length) s.win = me;
+      else if (s.passes >= s.hands.length) { const p = s.hands.map(pips); s.win = p.indexOf(Math.min(...p)); }
+      else if (next) s.turn = (me+1) % s.hands.length;
+    },
+    view(s, me, room){
+      room.p.forEach((p,i) => app.append(card(p, "Кісток: " + list(s.hands[i]).length, s.win === -1 && s.turn === i)));
+      const table = el("div", "", null, "chain"), hand = el("div", "", null, "hand");
+      list(s.chain).forEach(t => table.append(el("span", t[0]+" | "+t[1], null, "tile")));
+      const mine = list(s.hands[me]), my = s.turn === me && s.win === -1;
+      mine.forEach(t => {
+        const sides = fits(t, s.chain);
+        (sides.length ? sides : [""]).forEach(side => {
+          const b = el("button", t[0]+" | "+t[1] + (sides.length > 1 ? (side === "L" ? " ⬅" : " ➡") : ""), () => move({tile:t, side}), "tile");
+          b.disabled = !my || !side;
+          hand.append(b);
+        });
+      });
+      app.append(table, hand);
+      if (my && !mine.some(t => fits(t, s.chain).length)) app.append(el("button", s.pile ? "Взяти з базару" : "Пропустити", () => move({})));
+    }
+  },
+  mafia: {
+    fresh(n){
+      const roles = shuffle([..."M".repeat(n >= 7 ? 2 : 1) + "DS" + "C".repeat(n - (n >= 7 ? 4 : 3))]).join("");
+      return {roles, alive:"1".repeat(n), phase:"night", picks:Array(n).fill("-"), checked:"", last:"Місто засинає…"};
+    },
+    move(s, t, me, room){
+      if (!actors(s).includes(me) || s.picks[me] !== "-" || s.alive[t] !== "1") return false;
+      s.picks[me] = String(t);
+      if (s.roles[me] === "S" && s.phase === "night") s.checked += (s.checked ? "," : "") + t;
+      const who = actors(s);
+      if (who.some(i => s.picks[i] === "-")) return;
+      const of = r => who.filter(i => s.roles[i] === r).map(i => s.picks[i]);
+      let out = s.phase === "day" ? top(who.map(i => s.picks[i])) : top(of("M"));
+      if (s.phase === "night" && of("D").includes(String(out))) out = -1;
+      if (out >= 0) s.alive = put(s.alive, out, "0");
+      s.last = out < 0 ? (s.phase === "day" ? "Голоси розділилися, ніхто не вибув" : "Ніч минула без жертв")
+        : (s.phase === "day" ? "Місто вигнало: " : "Вночі вбито: ") + room.p[out].name;
+      const live = [...s.roles].filter((_,i) => s.alive[i] === "1"), maf = live.filter(r => r === "M").length;
+      if (!maf) s.win = 0;
+      else if (maf >= live.length - maf) s.win = 1;
+      s.phase = s.phase === "day" ? "night" : "day";
+      s.picks = s.picks.map(() => "-");
+    },
+    view(s, me, room){
+      const role = s.roles[me], over = s.win !== -1;
+      app.append(el("h3", over ? (s.win ? "🔫 Перемогла мафія" : "🎉 Перемогло місто") : s.phase === "day" ? "☀️ День: обговоріть у чаті й голосуйте" : "🌙 Ніч"),
+        el("p", s.last), el("p", "Твоя роль: " + ROLES[role]));
+      const can = !over && actors(s).includes(me) && s.picks[me] === "-";
+      room.p.forEach((p,i) => {
+        const known = over || (role === "M" && s.roles[i] === "M");
+        let note = s.alive[i] === "1" ? "Живий" : "💀 Вибув";
+        if (known) note += " · " + ROLES[s.roles[i]];
+        else if (role === "S" && list(s.checked).includes(String(i))) note += s.roles[i] === "M" ? " · 🔫 мафія" : " · не мафія";
+        app.append(card(p, note));
+        if (can && s.alive[i] === "1" && (i !== me || (role === "D" && s.phase === "night")))
+          app.append(el("button", (s.phase === "day" ? "🗳 Голосувати: " : role === "M" ? "🔫 Вбити: " : role === "D" ? "💉 Лікувати: " : "🔎 Перевірити: ") + p.name, () => move(i)));
+      });
+      if (!over && !can) app.append(el("p", "Чекаємо інших…"));
+    }
+  }
+});
+
+const list = x => x ? x.split(",") : [];
+const put = (str,i,ch) => str.slice(0,i) + ch + str.slice(i+1);
+const LIMITS = {mafia:[4,10], domino:[2,4]};
+const limits = g => LIMITS[g] || [2,2];
+let roomsRef = null, ref = null, code = "";
+
+function el(tag, text, onclick, cls){
+  const e = document.createElement(tag);
+  if (text !== undefined && text !== "") e.textContent = text;
+  if (onclick) e.onclick = onclick;
+  if (cls) e.className = cls;
+  return e;
+}
+const fail = e => alert("Помилка Firebase: " + e.message);
+function avatar(p){
+  if (!p.photo) return el("span", p.name[0], null, "ava");
+  const i = el("img", "", null, "ava");
+  i.src = p.photo; i.alt = p.name;
+  return i;
+}
+function card(p, note, turn){
+  const c = el("div", "", p.username ? () => tg?.openTelegramLink("https://t.me/" + p.username) : null, "who" + (turn ? " turn" : ""));
+  const t = el("div", p.name);
+  t.append(el("small", note || (p.username ? "@" + p.username : "Гравець")));
+  c.append(avatar(p), t);
+  return c;
+}
+function grid(cols, n, paint, cls){
+  const g = el("div", "", null, "grid " + cls);
+  g.style.gridTemplateColumns = `repeat(${cols},1fr)`;
+  for (let i=0;i<n;i++) { const b = el("button"); paint(b,i); g.append(b); }
+  return g;
+}
+function fresh(game, n){
+  return {turn:0, win:-1, on:true, id:Math.random().toString(36).slice(2), ...EXTRA[game].fresh(n)};
+}
+function move(i){
+  ref.transaction(room => {
+    if (!room) return room;
+    const me = room.p.findIndex(p => p.id === uid), s = room.s;
+    if (me < 0 || !s.on || s.win !== -1 || EXTRA[room.game].move(s, i, me, room) === false) return;
+    return room;
+  });
+}
+function start(){
+  ref.transaction(r => {
+    if (!r) return r;
+    if (r.p.length < limits(r.game)[0] || (r.s.on && r.s.win === -1)) return;
+    r.s = fresh(r.game, r.p.length);
+    return r;
+  });
+}
+
+function stopRooms(){ roomsRef?.off(); roomsRef = null; }
+function watchRooms(box){
+  roomsRef = db.ref("rooms").orderByChild("t").limitToLast(30);
+  roomsRef.on("value", snap => {
+    const found = [];
+    snap.forEach(c => {
+      const r = c.val(), mine = r.p?.some(p => p.id === uid);
+      if (!r.p || !GAMES[r.game] || Date.now() - r.t > 6*3600e3) return;
+      const max = limits(r.game)[1];
+      if (!mine && (r.p.length >= max || r.s?.on)) return;
+      found.unshift(el("button", ICONS[r.game] + " " + GAMES[r.game] + " · " + r.p[0].name + " · " + r.p.length + "/" + max, () => join(c.key).catch(fail)));
+    });
+    box.replaceChildren(el("h3","Відкриті кімнати"), ...(found.length ? found : [el("p","Поки порожньо. Створи кімнату командою в боті.")]));
+  }, fail);
+}
+function home(){
+  ref?.off();
+  ref = null;
+  stopRooms();
+  const logo = el("img", "", null, "logo"), input = el("input"), rooms = el("div");
+  logo.src = "logo.jpg"; logo.alt = "Simon";
+  input.placeholder = "Код кімнати";
+  app.replaceChildren(logo, el("h1","Ігри з друзями"), card(self, "🏆 Перемог: " + (localStorage.wins || 0)),
+    input, el("button","🔑 Приєднатися за кодом", () => join(input.value).catch(fail)), rooms);
+  watchRooms(rooms);
+}
+async function join(c){
+  c = c.trim().toUpperCase();
+  if (!/^[A-Z0-9]{4,8}$/.test(c)) return alert("Перевір код кімнати");
+  if (!(await db.ref("rooms/"+c).get()).exists()) return alert("Такої кімнати немає");
+  await enter(c);
+}
+async function enter(c, game){
+  const res = await db.ref("rooms/"+c).transaction(room => {
+    if (!room) return game ? {game, p:[self], s:{turn:0, win:-1}, t:firebase.database.ServerValue.TIMESTAMP} : room;
+    if (!GAMES[room.game]) return;
+    if (!room.p.some(p => p.id === uid)) {
+      if (room.p.length >= limits(room.game)[1] || room.s.on) return;
+      room.p.push(self);
+    }
+    // ігри на двох починаються одразу
+    if (!LIMITS[room.game] && room.p.length === 2 && !room.s.on) room.s = fresh(room.game, 2);
+    return room;
+  });
+  if (!res.snapshot.val()?.p.some(p => p.id === uid)) return alert("Кімната вже зайнята або закрита");
+  open(c);
+}
+function open(c){
+  stopRooms();
+  ref?.off();
+  code = c;
+  ref = db.ref("rooms/"+c);
+  ref.on("value", snap => {
+    if (snap.exists()) return render(snap.val());
+    home();
+    alert("Кімнату закрито: учасник вийшов");
+  }, fail);
+}
+async function leave(){
+  const r = ref;
+  r.off();
+  await r.onDisconnect().cancel();
+  await r.remove();
+  home();
+}
+function invite(game){
+  const url = "https://t.me/share/url?url=" + encodeURIComponent(APP_LINK + "?startapp=" + game + "_" + code);
+  tg ? tg.openTelegramLink(url) : window.open(url);
+}
+function render(room){
+  const me = room.p.findIndex(p => p.id === uid), s = room.s, multi = LIMITS[room.game];
+  if (me < 0) return home();
+  // самотня кімната зникає, якщо гравець закрив застосунок
+  room.p.length === 1 ? ref.onDisconnect().remove() : ref.onDisconnect().cancel();
+  app.replaceChildren(el("h1", ICONS[room.game] + " " + GAMES[room.game]));
+  if (!s.on) {
+    const [min, max] = limits(room.game);
+    app.append(el("div", code, () => navigator.clipboard?.writeText(code), "code"), el("p","Натисни код, щоб скопіювати"));
+    room.p.forEach((p,i) => app.append(card(p, i ? "" : "👑 Господар кімнати")));
+    app.append(el("p", "Гравців: " + room.p.length + " з " + max + " (мінімум " + min + ")"), el("button","📨 Запросити друга", () => invite(room.game)));
+    if (multi && me === 0 && room.p.length >= min) app.append(el("button","▶️ Почати гру", start));
+  } else {
+    if (!multi) room.p.forEach((p,i) => app.append(card(p, "", s.win === -1 && s.turn === i)));
+    if (room.game !== "mafia") {
+      app.append(el("h3", s.win === -1 ? (s.turn === me ? "Твій хід" : "Ходить " + room.p[s.turn].name)
+        : !multi && s.win === 2 ? "Нічия" : s.win === me ? "🏆 Ти переміг!" : "Переміг " + room.p[s.win].name));
+      if (s.win === me && !localStorage["w"+s.id]) { localStorage["w"+s.id] = 1; localStorage.wins = +(localStorage.wins || 0) + 1; }
+    }
+    EXTRA[room.game].view(s, me, room);
+    if (s.win !== -1) app.append(el("button","🔁 Зіграти ще", start));
+  }
+  app.append(el("button","🚪 Вийти й закрити кімнату", () => leave().catch(fail)));
+}
+
+home();
+const param = tg?.initDataUnsafe?.start_param;
+if (param) {
+  const [a, b] = param.split("_");
+  if (b && GAMES[a]) enter(b.toUpperCase(), a).catch(fail);
+  else join(a).catch(fail);
+}
+</script>
 </body>
 </html>
