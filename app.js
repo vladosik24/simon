@@ -134,7 +134,8 @@ function render(room){
     app.append(el("h3", status));
     const key = "won_" + code + (s.board || s.found || s.last || s.shots?.join(""));
     if (s.win === me && !localStorage[key]) { localStorage[key] = 1; localStorage.wins = +(localStorage.wins || 0) + 1; tg?.HapticFeedback?.notificationOccurred("success"); }
-    if (room.game === "sea") {
+    if (EXTRA[room.game]) EXTRA[room.game].view(s, me);
+    else if (room.game === "sea") {
       app.append(el("p","Поле суперника"), grid(10,100,(b,i) => {
         const v = s.shots[me][i];
         if (v === "X") b.className = "hit";
