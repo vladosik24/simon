@@ -56,6 +56,7 @@ canvas{width:100%;background:#fff;border-radius:16px;touch-action:none}
 </head>
 <body>
 <main id="app">Завантаження…</main>
+<script>window.onerror = (m,f,l) => { document.getElementById("app").textContent = "Помилка: " + m + " (рядок " + l + ")"; };</script>
 <script>
 // Посилання на Mini App з BotFather, напр. https://t.me/MyBot/games
 const APP_LINK = "https://t.me/SimonUkraineBot/simon";
@@ -380,7 +381,7 @@ function fits(tile, chain){
 }
 const ROLES = {M:"🔫 Мафія", D:"💉 Лікар", S:"🕵️ Комісар", C:"🧑 Мирний"};
 const actors = s => [...s.roles].map((r,i) => s.alive[i] === "1" && (s.phase === "day" || r !== "C") ? i : -1).filter(i => i >= 0);
-const top = v => {
+const majority = v => {
   const n = {};
   v.forEach(t => n[t] = (n[t] || 0) + 1);
   const max = Math.max(...Object.values(n)), best = Object.keys(n).filter(k => n[k] === max);
@@ -467,7 +468,7 @@ Object.assign(EXTRA, {
       const who = actors(s);
       if (who.some(i => s.picks[i] === "-")) return;
       const of = r => who.filter(i => s.roles[i] === r).map(i => s.picks[i]);
-      let out = s.phase === "day" ? top(who.map(i => s.picks[i])) : top(of("M"));
+      let out = s.phase === "day" ? majority(who.map(i => s.picks[i])) : majority(of("M"));
       if (s.phase === "night" && of("D").includes(String(out))) out = -1;
       if (out >= 0) s.alive = put(s.alive, out, "0");
       s.last = out < 0 ? (s.phase === "day" ? "Голоси розділилися, ніхто не вибув" : "Ніч минула без жертв")
@@ -595,9 +596,9 @@ async function enter(c, game){
     return room;
   });
   if (!res.snapshot.val()?.p.some(p => p.id === uid)) return alert("Кімната вже зайнята або закрита");
-  open(c);
+  openRoom(c);
 }
-function open(c){
+function openRoom(c){
   stopRooms();
   ref?.off();
   code = c;
