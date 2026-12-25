@@ -1,9 +1,236 @@
-<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Саймон</title><script src="https://telegram.org/js/telegram-web-app.js"></script><link href="https://fonts.googleapis.com/css2?family=Rubik:wght@700;900&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet"><style>
-*{box-sizing:border-box}body{margin:0;background:#101827;color:#f4f7ff;font:16px system-ui,sans-serif}main{max-width:600px;margin:auto;padding:16px 14px 100px}header{display:flex;justify-content:space-between;align-items:center}h1{margin:0;color:#ffda88}h2{margin:12px 0}small{color:#aebbd2}button{font:inherit;font-weight:700;color:white;background:#304465;border:0;border-radius:14px;padding:12px;touch-action:manipulation;cursor:pointer}button:disabled{opacity:.4}button:active{transform:scale(.97)}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.card{background:#202d43;border-radius:20px;padding:16px;margin:12px 0}.hero{text-align:center;background:radial-gradient(at top,#507da2,#243650);border-radius:24px;padding:16px}.pet{width:180px;animation:bob 3s infinite ease-in-out}@keyframes bob{50%{transform:translateY(-8px)}}nav{position:fixed;bottom:0;left:0;right:0;background:#19263b;display:flex;padding:8px 4px calc(8px + env(safe-area-inset-bottom));justify-content:center}nav button{flex:1;max-width:150px;background:none;font-size:13px}nav b{display:block;font-size:24px}.active{color:#ffda88}progress{width:100%;accent-color:#75d6ac;height:12px}#toast{position:fixed;bottom:85px;left:50%;transform:translateX(-50%);background:#ffda88;color:#172237;padding:10px 16px;border-radius:12px;display:none;z-index:10}.board{display:grid;gap:5px;margin:12px auto;max-width:360px}.board button{aspect-ratio:1;padding:0;font-size:clamp(13px,5vw,25px)}canvas{display:block;max-width:100%;margin:10px auto;background:#101827;border-radius:12px;touch-action:none}.controls{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}.tile{min-height:90px;text-align:left}.tile b{display:block;font-size:28px}.gold{background:#dca94d;color:#192438}input{background:#101827;color:white;padding:10px;border:1px solid #526482;border-radius:10px;width:100%;font:inherit}
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Хортиця: ігри з друзями</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+:root{--bg:#0e3b4a;--card:#f3e6c4;--ink:#17262b;--txt:#f7f1de;--red:#c83f2d;--blue:#1f6fa8}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--txt);font-family:system-ui,sans-serif;text-align:center}
+main{max-width:420px;margin:auto}
+h1{font-family:Georgia,serif;font-size:34px;margin:8px 0 20px}
+button,input{font:inherit;border:0;border-radius:6px;padding:14px;width:100%;margin:5px 0}
+button{background:var(--card);color:var(--ink);font-weight:600}
+.grid{display:grid;gap:3px;margin:10px 0}
+.grid button{padding:0;margin:0;aspect-ratio:1;min-width:0;border-radius:4px;font-size:clamp(14px,7vw,34px)}
+.c4 button{border-radius:50%}
+.sea button{font-size:14px}
+.x{color:var(--red)}.o{color:var(--blue)}
+.grid .r{background:var(--red)}.grid .b{background:var(--blue)}
+.grid .ship{background:#6d7f86}.grid .hit{background:var(--red);color:#fff}
+</style>
+</head>
+<body>
+<main id="app">Завантаження…</main>
+<script>
+// Посилання на Mini App з BotFather, напр. https://t.me/MyBot/games
+const APP_LINK = "";
 
-:root{--ink:#2b1b5a;--sun:#ffc933;--mint:#34d399;--vio:#8b6bff}body{color:var(--ink);background:radial-gradient(circle,#ffffff66 0 3px,transparent 4px) 0 0/46px 46px,linear-gradient(180deg,#8fdcff,#b9a6ff 55%,#ffb4d6);background-attachment:fixed;font:800 15px Nunito,system-ui,sans-serif;min-height:100vh}main{max-width:560px}header{background:linear-gradient(135deg,#ffd447,#ff9fc4);border:3px solid var(--ink);border-radius:24px;padding:14px;box-shadow:0 5px 0 var(--ink);margin-bottom:12px}h1,h2{font-family:Rubik,system-ui,sans-serif;color:var(--ink)}small{color:#68558f}.card,.hero{background:#fff8ec;border:3px solid var(--ink);border-radius:24px;box-shadow:0 5px 0 var(--ink)}.hero{background:linear-gradient(#cfe9ff 72%,#f6c47e 72%)}button{background:var(--sun);color:var(--ink);border:3px solid var(--ink);box-shadow:0 4px 0 var(--ink);border-radius:16px;font-weight:900}button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}nav{left:12px;right:12px;bottom:10px;max-width:536px;margin:auto;background:#fff8ec;border:3px solid var(--ink);border-radius:24px;box-shadow:0 5px 0 var(--ink);z-index:5}nav button{border:0;box-shadow:none;color:#75649d}nav .active{background:var(--sun);color:var(--ink)}.grid{gap:14px}.tile{min-height:132px;text-align:center;color:white;text-shadow:0 2px 0 #2b1b5a88;background:linear-gradient(150deg,var(--a),var(--b));padding:14px 5px}.tile b{font-size:42px;filter:drop-shadow(0 4px 0 #2b1b5a55)}.tile small{display:block;color:white;font-size:11px;margin-top:5px}.board{touch-action:none;background:#fff8ec;border:3px solid var(--ink);padding:10px;border-radius:22px;box-shadow:0 5px 0 var(--ink);gap:7px}.board button{background:#fff;border:2px solid var(--ink);border-radius:12px;box-shadow:0 3px 0 var(--ink)}.board button[data-v="?"]{background:#b9a6ff;color:white}.board button[data-v="❌"]{background:#ffcf9b}.board button[data-v="⭕"]{background:#a8dcff}.board button[data-v="💡"]{background:#ffe168}.board button[data-v="⚫"]{background:#b3a5d9}.board button[data-v="·"]{background:#e9def8;color:#a99ac8}.board button[data-v="2"],.board button[data-v="4"]{background:#ffe0a0}.board button[data-v="8"],.board button[data-v="16"]{background:#ffad83}.board button[data-v="32"],.board button[data-v="64"]{background:#ff8eb2}.board button[data-v="128"],.board button[data-v="256"],.board button[data-v="512"],.board button[data-v="1024"],.board button[data-v="2048"]{background:#8b6bff;color:white}canvas{background:#d9f7b9;border:3px solid var(--ink);box-shadow:0 5px 0 var(--ink)}input{background:white;color:var(--ink);border:3px solid var(--ink);margin-bottom:10px}#play{background:#fff8ec;border:3px solid var(--ink);border-radius:24px;padding:14px;margin:12px 0;box-shadow:0 5px 0 var(--ink)}#result{font-weight:900;text-align:center;color:#9d2459}.controls button{min-width:50px}.reaction{width:100%;height:220px;font-size:24px}.reaction.wait{background:#ff739e}.reaction.ready{background:#34d399}#toast{background:var(--ink);color:white}progress{accent-color:#34d399} @media(prefers-reduced-motion:reduce){*{animation:none!important}}
-</style></head><body><main><header><h1>Саймон</h1><b id="money"></b></header><small id="identity"></small><div id="screen"></div></main><nav id="nav"></nav><div id="toast"></div><script>
-'use strict';const $=id=>document.getElementById(id),tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();const user=tg?.initDataUnsafe?.user,key='saimon2-'+(user?.id||'guest');const fresh=()=>({coins:1000,xp:0,food:80,mood:80,energy:80,hygiene:80,items:[],hat:'',room:'',daily:'',last:Date.now(),stats:{}});let s=fresh();try{s={...s,...JSON.parse(localStorage.getItem(key)||'{}')}}catch{}let page='pet',g=null,timer=null,toastTimer;const games=[['ttt','❌','Хрестики-нулики'],['memory','🧠','Меморі'],['2048','🔢','2048'],['snake','🐍','Змійка'],['mine','💣','Сапер'],['four','🟡','Чотири в ряд'],['rps','✊','Камінь, ножиці, папір'],['hang','🔠','Шибениця'],['slide','🧩','П’ятнашки'],['reaction','⚡','Реакція'],['math','➕','Математика'],['guess','🎯','Вгадай число'],['lights','💡','Вимкни світло'],['tap','🎈','Лови кульку']];const pal=[['#ff9a3d','#e8334a'],['#a78bfa','#6c4cf0'],['#34d399','#0d9488'],['#84cc16','#15803d'],['#6aa8ff','#2563eb'],['#ff9fc4','#db2777']];const shop=[['hat','🎩','Капелюх',150],['crown','👑','Корона',400],['bow','🎀','Бант',100],['bed','🛏️','Ліжко',200],['sofa','🛋️','Диван',250],['plant','🪴','Рослина',120]];function save(){try{localStorage.setItem(key,JSON.stringify(s))}catch{}}function msg(t){$('toast').textContent=t;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',2000)}function wallet(){$('money').textContent='🪙 '+s.coins;$('identity').textContent=(user?.first_name||'Гість')+' · Рівень '+(1+Math.floor(s.xp/100))}function decay(){let h=Math.max(0,Math.floor((Date.now()-s.last)/3600000));if(h){for(const k of ['food','mood','hygiene'])s[k]=Math.max(0,s[k]-Math.min(h,48)*3);s.last+=h*3600000;save()}}function go(p){clearInterval(timer);g=null;page=p;render()}const b=(t,a)=>`<button onclick="${a}">${t}</button>`,grid=a=>`<div class="grid">${a.join('')}</div>`,card=(t,h)=>`<section class="card"><h2>${t}</h2>${h}</section>`;function render(){decay();wallet();$('nav').innerHTML=[['pet','🐾','Саймон'],['games','🎮','Ігри'],['shop','🛒','Магазин'],['profile','👤','Профіль']].map(([k,i,n])=>`<button class="${page===k?'active':''}" onclick="go('${k}')"><b>${i}</b>${n}</button>`).join('');let h='';if(page==='pet'){h=`<div class="hero"><div style="font-size:32px">${shop.find(x=>x[0]===s.hat)?.[1]||''}</div><svg class="pet" viewBox="0 0 200 170"><defs><radialGradient id="fur"><stop stop-color="#b6f2ff"/><stop offset="1" stop-color="#3688d5"/></radialGradient></defs><ellipse cx="100" cy="158" rx="65" ry="8" fill="#0003"/><ellipse cx="48" cy="42" rx="19" ry="32" fill="#70c7ef" transform="rotate(-30 48 42)"/><ellipse cx="152" cy="42" rx="19" ry="32" fill="#70c7ef" transform="rotate(30 152 42)"/><ellipse cx="100" cy="94" rx="70" ry="60" fill="url(#fur)"/><ellipse cx="70" cy="145" rx="25" ry="15" fill="#70c7ef"/><ellipse cx="130" cy="145" rx="25" ry="15" fill="#70c7ef"/><ellipse cx="74" cy="78" rx="22" ry="26" fill="white"/><ellipse cx="126" cy="78" rx="22" ry="26" fill="white"/><circle cx="79" cy="82" r="12" fill="#18283e"/><circle cx="121" cy="82" r="12" fill="#18283e"/><path d="M85 112 Q100 130 115 112" stroke="#18283e" stroke-width="5" fill="none" stroke-linecap="round"/></svg><h2>Мій Саймон</h2><div style="font-size:32px">${shop.find(x=>x[0]===s.room)?.[1]||'🏠'}</div></div>`+card('Потреби',[['food','Ситість'],['mood','Настрій'],['energy','Енергія'],['hygiene','Гігієна']].map(([k,n])=>`<small>${n} · ${s[k]}%</small><progress max="100" value="${s[k]}"></progress>`).join('')+grid([b('🍎 Годувати · 30',"care('food',30)"),b('🛁 Купати · 20',"care('hygiene',20)"),b('💤 Спати',"care('energy',0)"),b('🧸 Гратися',"care('mood',0)")]))}if(page==='games')h='<h2>Ігровий центр</h2>'+grid(games.map(([k,i,n],j)=>`<button class="tile" style="--a:${pal[j%pal.length][0]};--b:${pal[j%pal.length][1]}" onclick="start('${k}')"><b>${i}</b>${n}<small>Зіграно: ${s.stats[k]||0} · Рекорд: ${s.records?.[k]||0} 🪙</small></button>`));if(page==='shop')h=card('Одяг та меблі',grid(shop.map(([k,i,n,p])=>b(i+' '+n+' · '+(s.items.includes(k)?'Обрати':p+' 🪙'),`buy('${k}')`))));if(page==='profile')h=card('Мій профіль',`<p>Досвід: ${s.xp}</p><p>Завершено ігор: ${Object.values(s.stats).reduce((a,b)=>a+b,0)}</p><p>Предметів: ${s.items.length}</p>`+b('🎁 Щоденна нагорода','daily()'))+card('Статистика',games.map(([k,i,n])=>`<p>${i} ${n}: ${s.stats[k]||0}</p>`).join('')+b('Скинути прогрес','reset()'));$('screen').innerHTML=h}function care(k,c){if(s[k]===100)return msg('Показник уже повний');if(s.coins<c)return msg('Недостатньо монет');if(k==='mood'&&s.energy<10)return msg('Саймон втомився');s.coins-=c;if(k==='mood')s.energy-=10;s[k]=Math.min(100,s[k]+25);s.xp+=3;save();render()}function buy(k){let a=shop.find(x=>x[0]===k);if(!s.items.includes(k)){if(s.coins<a[3])return msg('Недостатньо монет');s.coins-=a[3];s.items.push(k)}s[shop.indexOf(a)<3?'hat':'room']=k;save();render();msg('Обрано: '+a[2])}function daily(){let d=new Date().toDateString();if(s.daily===d)return msg('Нагороду вже отримано');s.daily=d;s.coins+=200;save();render();msg('+200 монет')}function reset(){if(confirm('Видалити весь прогрес?')){s=fresh();save();go('pet')}}function finish(t,n=0){if(g.done)return;g.done=true;clearInterval(timer);s.coins+=n;s.xp+=5;s.stats[g.type]=(s.stats[g.type]||0)+1;s.records=s.records||{};s.records[g.type]=Math.max(s.records[g.type]||0,n);save();wallet();$('result').textContent=t+' · +'+n+' монет'}function rand(n){return Math.floor(Math.random()*n)}function shuffle(a){for(let i=a.length-1;i>0;i--){let j=rand(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}function start(type){clearInterval(timer);g={type,done:false};$('screen').innerHTML=b('← Усі ігри',"go('games')")+'<h2>'+games.find(x=>x[0]===type)[2]+'</h2><div id="play"></div><p id="result"></p>'+b('Почати заново',`start('${type}')`);let a=g;if(type==='ttt')a.board=Array(9).fill('');if(type==='memory'){a.board=shuffle(['🍎','🍎','⭐','⭐','🐾','🐾','💎','💎','🍒','🍒','🎈','🎈']);a.open=[];a.match=[]}if(type==='2048'){a.board=Array(16).fill(0);spawn();spawn()}if(type==='snake'){a.body=[[5,5],[4,5],[3,5]];a.dir=[1,0];a.next=[1,0];a.food=[9,5];a.score=0;timer=setInterval(tick,200)}if(type==='mine'){a.board=Array(36).fill(0);a.mines=shuffle([...Array(36).keys()]).slice(0,6);a.open=[]}if(type==='four')a.board=Array(42).fill('');if(type==='hang'){a.word=['КАЛИНА','СОНЦЕ','МОНЕТА','ВЕСЕЛКА','ДЕРЕВО','КОСМОС'][rand(6)];a.used=[];a.errors=0}if(type==='slide'){a.board=[...Array(15)].map((_,i)=>i+1).concat(0);for(let i=0;i<150;i++){let z=a.board.indexOf(0),opts=neighbors(z,4,4),j=opts[rand(opts.length)];[a.board[z],a.board[j]]=[a.board[j],a.board[z]]}}if(type==='lights'){a.board=Array(25).fill(0);for(let i=0;i<12;i++)toggle(rand(25))}if(type==='guess'){a.target=1+rand(100);a.tries=0}if(type==='math'){a.score=0;question()}if(type==='reaction'){a.ready=false;setTimeout(()=>{if(g===a&&!a.done){a.ready=true;a.time=performance.now();draw()}},1500+rand(2500))}if(type==='tap'){a.score=0;a.target=rand(16);a.end=Date.now()+15000;timer=setInterval(()=>{if(Date.now()>=a.end)finish('Час вийшов',a.score*3);else $('clock').textContent=Math.ceil((a.end-Date.now())/1000)+' с'},200)}draw()}
-function neighbors(i,w,h){return [i-w,i+w,i%w?i-1:-1,i%w<w-1?i+1:-1].filter(x=>x>=0&&x<w*h)}function toggle(i){for(let j of [i,...neighbors(i,5,5)])g.board[j]^=1}function board(a,w){return `<div class="board" style="grid-template-columns:repeat(${w},1fr)">${a.map((v,i)=>`<button data-v="${v||'·'}" onclick="cell(${i})">${v||'·'}</button>`).join('')}</div>`}function draw(){if(!g||!$('play'))return;let a=g,h='',t=a.type;if(t==='ttt'||t==='slide'||t==='lights'||t==='2048'||t==='four')h=board(t==='lights'?a.board.map(v=>v?'💡':'⚫'):a.board,t==='ttt'?3:t==='lights'?5:t==='four'?7:4);if(t==='memory')h=board(a.board.map((v,i)=>a.open.includes(i)||a.match.includes(i)?v:'?'),4);if(t==='mine')h=board(a.board.map((v,i)=>a.open.includes(i)?a.mines.includes(i)?'💣':mineCount(i):'?'),6);if(t==='snake')h='<p>Рахунок: '+a.score+'</p><canvas id="canvas" width="240" height="240"></canvas>';if(t==='snake'||t==='2048')h+='<div class="controls">'+[[0,-1,'↑'],[-1,0,'←'],[0,1,'↓'],[1,0,'→']].map(([x,y,n])=>b(n,`dir(${x},${y})`)).join('')+'</div>';if(t==='rps')h=grid(['✊','✌️','✋'].map((v,i)=>b(v,`cell(${i})`)));if(t==='hang')h='<h2>'+[...a.word].map(v=>a.used.includes(v)?v:'_').join(' ')+'</h2><p>Помилки: '+a.errors+'/6</p>'+grid([..."АБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЬЮЯ"].map(v=>b(v,`letter('${v}')`)));if(t==='guess')h='<p>Число від 1 до 100</p><input id="answer" type="number" min="1" max="100">'+b('Перевірити','answer()')+'<p id="hint"></p>';if(t==='math')h='<h2>'+a.q+'</h2><p>Правильно: '+a.score+'/5</p><input id="answer" type="number">'+b('Відповісти','answer()');if(t==='reaction')h=`<button class="reaction ${a.ready?'ready':'wait'}" onclick="cell(0)">${a.ready?'Натискай!':'Зачекай зеленого сигналу'}</button>`;if(t==='tap')h='<p id="clock">'+Math.max(0,Math.ceil((a.end-Date.now())/1000))+' с</p><p>Рахунок: '+a.score+'</p>'+board(Array.from({length:16},(_,i)=>i===a.target?'🎈':'·'),4);$('play').innerHTML=h;if(t==='snake'){let c=$('canvas').getContext('2d');for(let y=0;y<20;y++)for(let x=0;x<20;x++){c.fillStyle=(x+y)%2?'#d9f7b9':'#c8eda5';c.fillRect(x*12,y*12,12,12)}c.fillStyle='#ef476f';c.beginPath();c.arc(a.food[0]*12+6,a.food[1]*12+6,5,0,Math.PI*2);c.fill();a.body.forEach(([x,y],i)=>{c.fillStyle=i?'#36b96c':'#176b47';c.beginPath();c.roundRect(x*12+1,y*12+1,10,10,4);c.fill();if(!i){c.fillStyle='white';c.fillRect(x*12+3,y*12+3,2,2);c.fillRect(x*12+7,y*12+3,2,2)}})}}
-function mineCount(i){return g.mines.filter(j=>Math.abs(j%6-i%6)<=1&&Math.abs(Math.floor(j/6)-Math.floor(i/6))<=1).length}function line(a,w,h,n,v){for(let y=0;y<h;y++)for(let x=0;x<w;x++)for(let [dx,dy] of [[1,0],[0,1],[1,1],[-1,1]])if(Array.from({length:n},(_,i)=>{let xx=x+dx*i,yy=y+dy*i;return xx>=0&&xx<w&&yy>=0&&yy<h&&a[yy*w+xx]===v}).every(Boolean))return true;return false}function cell(i){let a=g;if(!a||a.done)return;let t=a.type;if(t==='ttt'){if(a.board[i])return;a.board[i]='❌';if(line(a.board,3,3,3,'❌'))finish('Перемога',50);else{let f=a.board.map((v,j)=>v?-1:j).filter(j=>j>=0);if(f.length)a.board[f[rand(f.length)]]='⭕';if(line(a.board,3,3,3,'⭕'))finish('Поразка');else if(a.board.every(Boolean))finish('Нічия',10)}}if(t==='memory'){if(a.open.length===2||a.open.includes(i)||a.match.includes(i))return;a.open.push(i);if(a.open.length===2){let [x,y]=a.open;if(a.board[x]===a.board[y]){a.match.push(x,y);a.open=[];if(a.match.length===12)finish('Усі пари знайдено',60)}else setTimeout(()=>{if(g===a){a.open=[];draw()}},650)}}if(t==='mine'){if(a.open.includes(i))return;a.open.push(i);if(a.mines.includes(i))finish('Міна!');else if(a.open.length===30)finish('Перемога',100)}if(t==='four'){let drop=(col,v)=>{for(let r=5;r>=0;r--)if(!a.board[r*7+col]){a.board[r*7+col]=v;return true}return false};if(!drop(i%7,'🟡'))return;if(line(a.board,7,6,4,'🟡'))finish('Перемога',70);else{let f=[0,1,2,3,4,5,6].filter(j=>!a.board[j]);if(f.length)drop(f[rand(f.length)],'🔴');if(line(a.board,7,6,4,'🔴'))finish('Поразка');else if(a.board.every(Boolean))finish('Нічия',10)}}if(t==='rps'){let j=rand(3),v=['Камінь','Ножиці','Папір'];finish('Суперник: '+v[j]+' · '+(i===j?'Нічия':(i+1)%3===j?'Перемога':'Поразка'),i===j?5:(i+1)%3===j?15:0)}if(t==='slide'){let z=a.board.indexOf(0);if(neighbors(z,4,4).includes(i))[a.board[z],a.board[i]]=[a.board[i],a.board[z]];if(a.board.every((v,j)=>v===(j+1)%16))finish('Зібрано!',100)}if(t==='lights'){toggle(i);if(a.board.every(v=>!v))finish('Перемога',80)}if(t==='reaction'){if(!a.ready)finish('Зарано');else{let ms=Math.round(performance.now()-a.time);finish('Реакція: '+ms+' мс',ms<500?30:10)}}if(t==='tap'&&i===a.target){a.score++;a.target=rand(16)}draw()}function letter(v){let a=g;if(a.done||a.used.includes(v))return;a.used.push(v);if(!a.word.includes(v))a.errors++;if([...a.word].every(x=>a.used.includes(x)))finish('Слово відгадано',50);else if(a.errors>=6)finish('Слово: '+a.word);draw()}function question(){let x=rand(20)+1,y=rand(12)+1;g.q=x+' + '+y+' = ?';g.target=x+y}function answer(){let a=g;if(a.done)return;let raw=$('answer').value;if(raw==='')return;let n=Number(raw);if(a.type==='guess'){if(n<1||n>100)return;a.tries++;if(n===a.target)finish('Вгадано за '+a.tries+' спроб',Math.max(10,60-a.tries*5));else $('hint').textContent=n<a.target?'Більше':'Менше'}else{if(n!==a.target)return msg('Спробуй ще');a.score++;if(a.score===5)finish('Усі відповіді правильні',40);else{question();draw()}}}function spawn(){let f=g.board.map((v,i)=>v?-1:i).filter(i=>i>=0);if(f.length)g.board[f[rand(f.length)]]=Math.random()<.9?2:4}function dir(x,y){let a=g;if(!a||a.done)return;if(a.type==='snake'){if(x!==-a.dir[0]||y!==-a.dir[1])a.next=[x,y];return}if(a.type!=='2048')return;let old=a.board.join();for(let r=0;r<4;r++){let ids=Array.from({length:4},(_,j)=>x?4*r+(x<0?j:3-j):4*(y<0?j:3-j)+r),v=ids.map(i=>a.board[i]).filter(Boolean),o=[];for(let j=0;j<v.length;j++){if(v[j]===v[j+1]){o.push(v[j]*2);j++}else o.push(v[j])}ids.forEach((i,j)=>a.board[i]=o[j]||0)}if(old!==a.board.join())spawn();if(a.board.includes(2048))finish('2048!',300);else if(a.board.every(Boolean)&&!a.board.some((v,i)=>neighbors(i,4,4).some(j=>a.board[j]===v)))finish('Гру завершено',Math.floor(Math.max(...a.board)/4));draw()}function tick(){let a=g;if(!a||a.done)return;a.dir=a.next;let p=[a.body[0][0]+a.dir[0],a.body[0][1]+a.dir[1]],eat=p.join()===a.food.join();if(p.some(v=>v<0||v>=20)||a.body.slice(0,eat?a.body.length:-1).some(v=>v.join()===p.join()))return finish('Рахунок: '+a.score,a.score*5);a.body.unshift(p);if(eat){a.score++;let f=[];for(let x=0;x<20;x++)for(let y=0;y<20;y++)if(!a.body.some(v=>v[0]===x&&v[1]===y))f.push([x,y]);if(!f.length)return finish('Перемога',500);a.food=f[rand(f.length)]}else a.body.pop();draw()}let touch=null;document.addEventListener('touchstart',e=>{if(g&&['snake','2048'].includes(g.type)&&e.target.closest('canvas,.board'))touch=[e.touches[0].clientX,e.touches[0].clientY,g];else touch=null},{passive:true});document.addEventListener('touchend',e=>{if(!touch||touch[2]!==g)return;let x=e.changedTouches[0].clientX-touch[0],y=e.changedTouches[0].clientY-touch[1];touch=null;if(Math.max(Math.abs(x),Math.abs(y))>20)Math.abs(x)>Math.abs(y)?dir(Math.sign(x),0):dir(0,Math.sign(y))},{passive:true});document.addEventListener('keydown',e=>{let d={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(d&&g){e.preventDefault();dir(...d)}});render();
-</script></body></html>
+firebase.initializeApp({
+  apiKey: "AIzaSyDcj91a0bDqvivhcr-3Ow6jjLOrDr6wm6I",
+  authDomain: "hortytsia.firebaseapp.com",
+  databaseURL: "https://hortytsia-default-rtdb.firebaseio.com",
+  projectId: "hortytsia",
+  appId: "1:405807124312:web:10262e10ff8756a33d1f2d"
+});
+const db = firebase.database();
+const tg = window.Telegram?.WebApp;
+tg?.ready(); tg?.expand();
+
+let uid = tg?.initDataUnsafe?.user?.id;
+if (!uid) uid = sessionStorage.uid || (sessionStorage.uid = "g" + Math.random().toString(36).slice(2,9));
+uid = String(uid);
+const myName = tg?.initDataUnsafe?.user?.first_name || "Гравець";
+const GAMES = {ttt:"Хрестики-нулики", c4:"4 в ряд", sea:"Морський бій"};
+const app = document.getElementById("app");
+let ref = null, code = "";
+
+function el(tag, text, onclick, cls){
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (onclick) e.onclick = onclick;
+  if (cls) e.className = cls;
+  return e;
+}
+const fail = e => alert("Помилка Firebase: " + e.message);
+
+function fleet(){
+  const b = Array(100).fill(".");
+  let id = 0;
+  for (const len of [4,3,3,2,2,2,1,1,1,1]) {
+    for (;;) {
+      const h = Math.random() < .5;
+      const x = Math.floor(Math.random() * (h ? 11-len : 10));
+      const y = Math.floor(Math.random() * (h ? 10 : 11-len));
+      const cells = [...Array(len)].map((_,i) => [x + (h?i:0), y + (h?0:i)]);
+      const free = cells.every(([cx,cy]) => [-1,0,1].every(dx => [-1,0,1].every(dy => {
+        const nx = cx+dx, ny = cy+dy;
+        return nx<0 || nx>9 || ny<0 || ny>9 || b[ny*10+nx] === ".";
+      })));
+      if (!free) continue;
+      cells.forEach(([cx,cy]) => b[cy*10+cx] = String(id));
+      id++; break;
+    }
+  }
+  return b.join("");
+}
+function fresh(game, turn){
+  const s = {turn, win:-1};
+  if (game === "ttt") s.board = ".".repeat(9);
+  if (game === "c4") s.board = ".".repeat(42);
+  if (game === "sea") { s.ships = [fleet(), fleet()]; s.shots = [".".repeat(100), ".".repeat(100)]; }
+  return s;
+}
+
+function home(){
+  if (ref) ref.off();
+  ref = null;
+  app.replaceChildren(el("h1","Ігри з друзями"));
+  for (const g in GAMES) app.append(el("button", GAMES[g], () => create(g).catch(fail)));
+  const input = el("input");
+  input.placeholder = "Код кімнати";
+  app.append(input, el("button","Увійти за кодом", () => join(input.value).catch(fail)));
+}
+
+async function create(game){
+  const c = Math.random().toString(36).slice(2,8).toUpperCase();
+  await db.ref("rooms/"+c).set({game, p:[{id:uid, name:myName}], s:fresh(game,0)});
+  open(c);
+}
+async function join(c){
+  c = c.trim().toUpperCase();
+  if (!/^[A-Z0-9]{4,8}$/.test(c)) return alert("Перевір код кімнати");
+  const r = db.ref("rooms/"+c);
+  if (!(await r.get()).exists()) return alert("Такої кімнати немає");
+  await r.transaction(room => {
+    if (!room) return room;
+    if (!room.p.some(p => p.id === uid)) {
+      if (room.p.length > 1) return;
+      room.p.push({id:uid, name:myName});
+    }
+    return room;
+  });
+  const room = (await r.get()).val();
+  if (!room?.p.some(p => p.id === uid)) return alert("Кімната вже зайнята");
+  open(c);
+}
+function open(c){
+  code = c;
+  ref = db.ref("rooms/"+c);
+  ref.on("value", snap => snap.exists() ? render(snap.val()) : home(), fail);
+}
+
+function lines(b, w, n){
+  const h = b.length / w;
+  for (let i=0;i<b.length;i++) {
+    if (b[i] === ".") continue;
+    const x = i%w, y = Math.floor(i/w);
+    for (const [dx,dy] of [[1,0],[0,1],[1,1],[-1,1]]) {
+      let k = 1;
+      while (k<n && x+dx*k>=0 && x+dx*k<w && y+dy*k<h && b[(y+dy*k)*w+x+dx*k] === b[i]) k++;
+      if (k === n) return true;
+    }
+  }
+  return false;
+}
+const put = (str,i,ch) => str.slice(0,i) + ch + str.slice(i+1);
+
+function move(i){
+  ref.transaction(room => {
+    if (!room) return room;
+    const me = room.p.findIndex(p => p.id === uid), s = room.s;
+    if (room.p.length < 2 || s.turn !== me || s.win !== -1) return;
+    if (room.game === "sea") {
+      const foe = 1-me;
+      if (s.shots[me][i] !== ".") return;
+      const hit = s.ships[foe][i] !== ".";
+      s.shots[me] = put(s.shots[me], i, hit ? "X" : "o");
+      if (!hit) s.turn = foe;
+      else if ([...s.ships[foe]].every((c,j) => c === "." || s.shots[me][j] === "X")) s.win = me;
+    } else {
+      let at = i;
+      if (room.game === "c4") {
+        at = 35 + i%7;
+        while (at >= 0 && s.board[at] !== ".") at -= 7;
+      }
+      if (at < 0 || s.board[at] !== ".") return;
+      s.board = put(s.board, at, String(me));
+      const ttt = room.game === "ttt";
+      if (lines(s.board, ttt?3:7, ttt?3:4)) s.win = me;
+      else if (!s.board.includes(".")) s.win = 2;
+      else s.turn = 1-me;
+    }
+    return room;
+  });
+}
+
+function grid(cols, count, paint, cls){
+  const g = el("div", "", null, "grid " + cls);
+  g.style.gridTemplateColumns = `repeat(${cols},1fr)`;
+  for (let i=0;i<count;i++) {
+    const b = el("button");
+    paint(b,i);
+    g.append(b);
+  }
+  return g;
+}
+
+function invite(){
+  if (!APP_LINK) return navigator.clipboard?.writeText(code).then(() => alert("Код скопійовано"));
+  const url = "https://t.me/share/url?url=" + encodeURIComponent(APP_LINK + "?startapp=" + code);
+  tg ? tg.openTelegramLink(url) : window.open(url);
+}
+
+function render(room){
+  const me = room.p.findIndex(p => p.id === uid), s = room.s;
+  app.replaceChildren(el("h1", GAMES[room.game]));
+  if (room.p.length < 2) {
+    app.append(el("p","Код кімнати: " + code), el("button","Запросити друга", invite));
+  } else {
+    let status = s.turn === me ? "Твій хід" : "Ходить " + room.p[s.turn].name;
+    if (s.win !== -1) status = s.win === 2 ? "Нічия" : s.win === me ? "Ти переміг!" : "Переміг " + room.p[s.win].name;
+    app.append(el("p", status));
+    if (room.game === "sea") {
+      app.append(el("p","Поле суперника"), grid(10,100,(b,i) => {
+        const v = s.shots[me][i];
+        if (v === "X") b.className = "hit";
+        b.textContent = v === "X" ? "✕" : v === "o" ? "•" : "";
+        b.onclick = () => move(i);
+      },"sea"), el("p","Твій флот"), grid(10,100,(b,i) => {
+        const v = s.shots[1-me][i];
+        if (s.ships[me][i] !== ".") b.className = v === "X" ? "hit" : "ship";
+        b.textContent = v === "X" ? "✕" : v === "o" ? "•" : "";
+      },"sea"));
+    } else if (room.game === "ttt") {
+      app.append(grid(3,9,(b,i) => {
+        const v = s.board[i];
+        if (v !== ".") { b.textContent = v === "0" ? "✕" : "◯"; b.className = v === "0" ? "x" : "o"; }
+        b.onclick = () => move(i);
+      },"ttt"));
+    } else {
+      app.append(el("p","Твій колір: " + (me === 0 ? "червоний" : "синій")), grid(7,42,(b,i) => {
+        const v = s.board[i];
+        if (v !== ".") b.className = v === "0" ? "r" : "b";
+        b.onclick = () => move(i);
+      },"c4"));
+    }
+    if (s.win !== -1) app.append(el("button","Зіграти ще", () => ref.transaction(r => {
+      if (!r) return r;
+      if (r.s.win === -1) return;
+      r.s = fresh(r.game, Math.random() < .5 ? 0 : 1);
+      return r;
+    })));
+  }
+  app.append(el("button","До меню", home));
+}
+
+home();
+const start = tg?.initDataUnsafe?.start_param;
+if (start) join(start).catch(fail);
+</script>
+</body>
+</html>
