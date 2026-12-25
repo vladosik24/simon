@@ -31,3 +31,12 @@ input{text-align:center;text-transform:uppercase;background:#06122a}
 @keyframes fall{to{transform:translate(30px,105vh) rotate(360deg)}}
 @keyframes float{50%{transform:translateY(-8px)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}.snow{display:none}}
+.chk{gap:0}.grid.chk button{border-radius:0;border:0;position:relative}
+.grid.chk .light{background:#cfe6ff}.grid.chk .dark{background:#1d4580}
+.man{position:absolute;inset:10%;border-radius:50%;display:grid;place-items:center;color:var(--gold);box-shadow:0 3px 4px #0008}
+.man.p0{background:#fff}.man.p1{background:var(--red)}
+.grid.chk .sel{background:var(--gold)}.grid.chk .can{background:var(--green)}
+.pc{display:inline-block;background:#fff;color:#07152e;border-radius:8px;padding:14px 8px;min-width:46px;font-size:20px;font-weight:800}
+.redc{color:#d6121f}.pair{display:flex;flex-direction:column;gap:3px}
+canvas{width:100%;background:#fff;border-radius:16px;touch-action:none}
+.opt{width:48%;margin:1%}
