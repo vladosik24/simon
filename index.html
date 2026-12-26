@@ -66,6 +66,14 @@ canvas{width:100%;background:#fff;border-radius:16px;touch-action:none}
 .back{width:28px;height:42px;border-radius:5px;border:2px solid #fff;background:repeating-linear-gradient(45deg,#a81f2c 0 4px,#6d111b 4px 8px)}
 .grid.chk{border:6px solid #7a4a1d;border-radius:8px}.grid.chk .light{background:#f0d9b5}.grid.chk .dark{background:#b58863}
 .grid.chk .last{box-shadow:inset 0 0 0 4px var(--gold)}.grid.chk .sel{background:var(--gold)}.grid.chk .can{background:#6fcf5f}
+body{transition:background .8s}body.day{background:radial-gradient(circle at 50% 0,#ffb65c,#2f6da8 55%,#0d2450)}
+.enter{animation:enter .45s ease-out}@keyframes enter{from{opacity:0;transform:translateY(24px) scale(.96)}}
+.role{border-radius:20px;padding:14px;margin:10px 0;border:2px solid #fff5;animation:enter .4s}.role b{font-size:56px}
+.role.hidden{background:repeating-linear-gradient(45deg,#1d4580 0 10px,#0d2450 10px 20px)}
+.rM{background:linear-gradient(#a31621,#3a060b)}.rD{background:linear-gradient(#168a4a,#06331b)}.rS{background:linear-gradient(#2257c9,#0a1f52)}.rC{background:linear-gradient(#8a6a2f,#3a2a0e)}
+.timer{height:8px;border-radius:8px;background:linear-gradient(90deg,var(--red),var(--gold),var(--green));transition:width 1s linear;width:100%}
+.who.turn{animation:glow 1.4s ease-in-out infinite}@keyframes glow{50%{box-shadow:0 0 26px var(--gold)}}
+.code{animation:glow2 2s ease-in-out infinite}@keyframes glow2{50%{transform:scale(1.08)}}
 </style>
 </head>
 <body>
@@ -406,16 +414,18 @@ Object.assign(EXTRA, {
   mafia: {
     fresh(n){
       const roles = shuffle([..."M".repeat(n >= 7 ? 2 : 1) + "DS" + "C".repeat(n - (n >= 7 ? 4 : 3))]).join("");
-      return {roles, alive:"1".repeat(n), phase:"night", picks:Array(n).fill("-"), checked:"", last:"Місто засинає…"};
+      return {roles, ts:Date.now(), alive:"1".repeat(n), phase:"night", picks:Array(n).fill("-"), checked:"", last:"Місто засинає…"};
     },
     move(s, t, me, room){
-      if (!actors(s).includes(me) || s.picks[me] !== "-" || s.alive[t] !== "1") return false;
-      s.picks[me] = String(t);
-      if (s.roles[me] === "S" && s.phase === "night") s.checked += (s.checked ? "," : "") + t;
+      const end = t === "end";
+      if (end ? Date.now() - s.ts < TIME[s.phase]*1000 || s.alive[me] !== "1" : !actors(s).includes(me) || s.picks[me] !== "-" || s.alive[t] !== "1") return false;
+      if (!end) s.picks[me] = String(t);
+      if (!end && s.roles[me] === "S" && s.phase === "night") s.checked += (s.checked ? "," : "") + t;
       const who = actors(s);
-      if (who.some(i => s.picks[i] === "-")) return;
-      const of = r => who.filter(i => s.roles[i] === r).map(i => s.picks[i]);
-      let out = s.phase === "day" ? majority(who.map(i => s.picks[i])) : majority(of("M"));
+      if (!end && who.some(i => s.picks[i] === "-")) return;
+      s.ts = Date.now();
+      const of = r => who.filter(i => s.roles[i] === r).map(i => s.picks[i]).filter(v => v !== "-");
+      let out = s.phase === "day" ? majority(who.map(i => s.picks[i]).filter(v => v !== "-")) : majority(of("M"));
       if (s.phase === "night" && of("D").includes(String(out))) out = -1;
       if (out >= 0) s.alive = put(s.alive, out, "0");
       s.last = out < 0 ? (s.phase === "day" ? "Голоси розділилися, ніхто не вибув" : "Ніч минула без жертв")
@@ -432,7 +442,7 @@ Object.assign(EXTRA, {
         el("p", s.last), el("p", "Твоя роль: " + ROLES[role]));
       const can = !over && actors(s).includes(me) && s.picks[me] === "-";
       room.p.forEach((p,i) => {
-        const known = over || (role === "M" && s.roles[i] === "M");
+        const known = over || (flipped === s.id && role === "M" && s.roles[i] === "M");
         let note = s.alive[i] === "1" ? "Живий" : "💀 Вибув";
         if (known) note += " · " + ROLES[s.roles[i]];
         else if (role === "S" && list(s.checked).includes(String(i))) note += s.roles[i] === "M" ? " · 🔫 мафія" : " · не мафія";
@@ -764,6 +774,58 @@ EXTRA.croc.move = (s, a, me) => {
 EXTRA.croc.view = (s, me) => {
   croc.view(s, me);
   if (s.turn === me && s.win === -1) app.append(el("button","🧽 Стерти малюнок", () => move({clear:true})));
+};
+
+// ===== Мафія: картки й таймер, анімації =====
+const TIME = {night:45, day:120};
+const HINT = {M:["🔫","Уночі обери жертву. Не видай себе вдень."], D:["💉","Уночі врятуй одного гравця, можна себе."], S:["🕵️","Уночі перевіряй гравців і шукай мафію."], C:["🧑","Удень знайди мафію й проголосуй."]};
+let shown = "", clock = null, flipped = "";
+const mafiaView = EXTRA.mafia.view;
+EXTRA.mafia.view = (s, me, room) => {
+  const r = s.roles[me], open = flipped === s.id;
+  const c = el("div","",() => { flipped = open ? "" : s.id; render(room); },"role " + (open ? "r" + r : "hidden"));
+  c.append(el("b", open ? HINT[r][0] : "🎴"), el("h3", open ? ROLES[r] : "Твоя роль"), el("p", open ? HINT[r][1] : "Торкнись, щоб відкрити. Нікому не показуй."));
+  document.body.classList.toggle("day", s.phase === "day" && s.win === -1);
+  app.append(c);
+  if (s.win === -1) {
+    const bar = el("div","",null,"timer"), label = el("p");
+    app.append(bar, label);
+    const skip = el("button","⏭ Час вийшов, завершити фазу", () => move("end"), "go");
+    const tick = () => {
+      const left = Math.max(0, TIME[s.phase] - Math.floor((Date.now() - s.ts)/1000));
+      label.textContent = "⏳ " + left + " с";
+      bar.style.width = (100*left/TIME[s.phase]) + "%";
+      if (!left && !skip.isConnected && s.alive[me] === "1") label.after(skip);
+    };
+    clock = setInterval(tick, 1000);
+    setTimeout(tick);
+  }
+  mafiaView(s, me, room);
+  [...app.children].filter(e => e.tagName === "P" && e.textContent.startsWith("Твоя роль")).forEach(e => e.remove());
+};
+function confetti(){
+  for (let i=0;i<60;i++) {
+    const p = el("span", ["🎉","✨","🎊","⭐","❄️"][i%5], null, "snow");
+    p.style.cssText = `left:${Math.random()*100}vw;font-size:${14+Math.random()*18}px;animation-duration:${1.5+Math.random()*2}s;animation-iteration-count:1;animation-fill-mode:forwards`;
+    document.body.append(p);
+    setTimeout(() => p.remove(), 4000);
+  }
+}
+let party = "", turnKey = "";
+const baseRender = render;
+render = room => {
+  clearInterval(clock);
+  const s = room.s, me = room.p.findIndex(p => p.id === uid), y = scrollY;
+  if (room.game !== "mafia" || !s.on) document.body.classList.remove("day");
+  baseRender(room);
+  const screen = room.game + (s.on ? s.id : "lobby");
+  if (shown !== screen) { shown = screen; app.classList.remove("enter"); void app.offsetWidth; app.classList.add("enter"); }
+  else scrollTo(0, y);
+  const won = room.game === "mafia" ? s.win !== -1 && (s.roles?.[me] === "M") === (s.win === 1) : s.win === me;
+  if (s.on && won && party !== s.id) { party = s.id; confetti(); tg?.HapticFeedback?.notificationOccurred("success"); }
+  const mine = s.on && s.win === -1 && s.turn === me && room.game !== "mafia";
+  if (mine && turnKey !== screen) tg?.HapticFeedback?.impactOccurred("medium");
+  turnKey = mine ? screen : "";
 };
 
 home();
