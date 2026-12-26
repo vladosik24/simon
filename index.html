@@ -74,6 +74,10 @@ body{transition:background .8s}body.day{background:radial-gradient(circle at 50%
 .timer{height:8px;border-radius:8px;background:linear-gradient(90deg,var(--red),var(--gold),var(--green));transition:width 1s linear;width:100%}
 .who.turn{animation:glow 1.4s ease-in-out infinite}@keyframes glow{50%{box-shadow:0 0 26px var(--gold)}}
 .code{animation:glow2 2s ease-in-out infinite}@keyframes glow2{50%{transform:scale(1.08)}}
+.uno{display:grid;place-items:center;width:52px;height:78px;border-radius:10px;border:3px solid #fff;font-size:26px;font-weight:900;color:#fff;text-shadow:2px 2px 0 #0007;box-shadow:0 3px 8px #0006}
+.uR{background:#d72631}.uG{background:#22933f}.uB{background:#1668c7}.uY{background:#e0a800}.uW{background:conic-gradient(#d72631 25%,#1668c7 0 50%,#22933f 0 75%,#e0a800 0)}
+.uno.play{transform:translateY(-8px);box-shadow:0 0 14px var(--gold)}.uno.off{opacity:.55}
+.dir{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:28px}
 </style>
 </head>
 <body>
@@ -826,6 +830,143 @@ render = room => {
   const mine = s.on && s.win === -1 && s.turn === me && room.game !== "mafia";
   if (mine && turnKey !== screen) tg?.HapticFeedback?.impactOccurred("medium");
   turnKey = mine ? screen : "";
+};
+
+// ===== Дурень 2–6 та УНО =====
+LIMITS.durak = [2,6]; LIMITS.uno = [2,6]; GAMES.uno = "УНО"; ICONS.uno = "🌈";
+const inGame = (s,p) => !!s.deck || !!s.hands[p];
+const nextIn = (s,i) => { const n = s.hands.length; for (let k=1;k<=n;k++) if (inGame(s,(i+k)%n)) return (i+k)%n; return i; };
+function endRound(s, took){
+  const n = s.hands.length, order = [...Array(n)].map((_,k) => (s.att+k)%n).filter(p => p !== s.def);
+  s.table = ""; s.passed = "";
+  refill(s, [...order, s.def]);
+  if (!s.deck) {
+    if (s.first < 0) s.first = s.hands.findIndex(h => !h);
+    const left = s.hands.map((h,i) => h ? i : -1).filter(i => i >= 0);
+    if (left.length < 2) { s.fool = left.length ? left[0] : -1; s.win = s.first < 0 ? s.def : s.first; return; }
+  }
+  s.att = !took && inGame(s,s.def) ? s.def : nextIn(s,s.def);
+  s.def = nextIn(s,s.att);
+  s.turn = s.att;
+}
+const durakFace = (c, cls) => {
+  const d = el("div","",null,"pc " + ("♥♦".includes(c[1]) ? "redc " : "") + (cls || ""));
+  d.append(el("b", cardName(c).slice(0,-1)), el("span", c[1] + "\uFE0E"));
+  return d;
+};
+EXTRA.durak = {
+  fresh(n){
+    const deck = shuffle([..."♠♥♦♣"].flatMap(u => [...RANKS].map(r => r+u)));
+    const att = Math.floor(Math.random()*n);
+    const s = {deck:deck.join(","), trump:deck[35][1], hands:Array(n).fill(""), table:"", passed:"", att, def:(att+1)%n, turn:att, first:-1, fool:-1};
+    refill(s, [...Array(n).keys()]);
+    return s;
+  },
+  move(s, c, me){
+    const t = pairs(s.table), h = list(s.hands[me]), def = me === s.def, open = t.find(p => !p[1]);
+    if (c === "take") {
+      if (!def || !open) return false;
+      s.hands[me] = h.concat(t.flat().filter(Boolean)).join(",");
+      return endRound(s, true);
+    }
+    if (c === "done") {
+      if (def || !t.length || open || !h.length || list(s.passed).includes(String(me))) return false;
+      s.passed = list(s.passed).concat(me).join(",");
+      const need = s.hands.map((x,i) => i).filter(i => i !== s.def && s.hands[i]);
+      if (need.every(i => list(s.passed).includes(String(i)))) endRound(s, false);
+      return;
+    }
+    if (!h.includes(c)) return false;
+    if (def) {
+      if (!open || !beats(c, open[0], s.trump)) return false;
+      open[1] = c;
+    } else {
+      if (!t.length ? me !== s.att : t.length >= 6 || !t.flat().some(x => x && x[0] === c[0]) || t.filter(p => !p[1]).length >= list(s.hands[s.def]).length) return false;
+      t.push([c,""]);
+    }
+    h.splice(h.indexOf(c),1);
+    s.hands[me] = h.join(",");
+    s.table = t.map(p => p.join(":")).join(",");
+    s.passed = "";
+    s.turn = t.some(p => !p[1]) ? s.def : s.att;
+    // захист вдалий, якщо крити більше нічим або нема кому підкидати
+    if (def && !t.some(p => !p[1]) && (!h.length || t.length >= 6 || s.hands.every((x,i) => i === me || !x))) endRound(s, false);
+  },
+  view(s, me, room){
+    room.p.forEach((p,i) => app.append(card(p, (i === s.def ? "🛡 Відбивається" : i === s.att ? "⚔️ Ходить" : "Гравець") + " · карт: " + list(s.hands[i]).length, s.win === -1 && s.turn === i)));
+    if (s.win !== -1 && s.fool >= 0) app.append(el("h3", "🤡 Дурень: " + room.p[s.fool].name));
+    const table = el("div","",null,"felt"), hand = el("div","",null,"hand");
+    pairs(s.table).forEach(([a,d]) => {
+      const box = el("div","",null,"pair");
+      box.append(durakFace(a));
+      if (d) box.append(durakFace(d,"over"));
+      table.append(box);
+    });
+    list(s.hands[me]).sort((a,b) => (a[1] === s.trump) - (b[1] === s.trump) || RANKS.indexOf(a[0]) - RANKS.indexOf(b[0])).forEach(c => {
+      const d = durakFace(c, c[1] === s.trump ? "trump" : "");
+      d.onclick = () => move(c);
+      hand.append(d);
+    });
+    app.append(table, el("p","Козир " + s.trump + "\uFE0E · у колоді " + list(s.deck).length), hand);
+    const open = pairs(s.table).some(p => !p[1]);
+    if (s.win !== -1 || !s.table) return;
+    if (me === s.def && open) app.append(el("button","🤲 Беру", () => move("take"), "go"));
+    if (me !== s.def && !open && s.hands[me] && !list(s.passed).includes(String(me))) app.append(el("button","✅ Бито", () => move("done"), "go"));
+  }
+};
+const UNO_SIGN = {S:"⊘", V:"⇄", "+":"+2", C:"★", F:"+4"};
+const unoFits = (c, s) => c[0] === "W" || c[0] === s.color || (s.top[0] !== "W" && c[1] === s.top[1]);
+function unoDraw(s, p, n){
+  let deck = list(s.deck), used = list(s.used);
+  const h = list(s.hands[p]);
+  while (n--) {
+    if (!deck.length) { deck = shuffle(used); used = []; }
+    if (deck.length) h.push(deck.pop());
+  }
+  s.deck = deck.join(","); s.used = used.join(","); s.hands[p] = h.join(",");
+}
+const unoFace = (c, cls) => el("div", UNO_SIGN[c[1]] || c[1], null, "uno u" + c[0] + " " + (cls || ""));
+EXTRA.uno = {
+  fresh(n){
+    const deck = shuffle([..."RGBY"].flatMap(k => [..."0123456789SV+123456789SV+"].map(v => k+v)).concat(Array(4).fill("WC"), Array(4).fill("WF")));
+    const top = deck.splice(deck.findIndex(c => /\d/.test(c[1])),1)[0];
+    const s = {deck:deck.join(","), used:"", top, color:top[0], hands:Array(n).fill(""), dir:1, turn:Math.floor(Math.random()*n), drew:false};
+    for (let p=0;p<n;p++) unoDraw(s,p,7);
+    return s;
+  },
+  move(s, a, me){
+    if (s.turn !== me) return false;
+    const n = s.hands.length, next = k => ((me + s.dir*k) % n + n) % n;
+    if (a === "draw") { if (s.drew) return false; unoDraw(s,me,1); s.drew = true; return; }
+    if (a === "pass") { if (!s.drew) return false; s.drew = false; s.turn = next(1); return; }
+    const h = list(s.hands[me]), {c, color} = a;
+    if (!h.includes(c) || !unoFits(c,s)) return false;
+    h.splice(h.indexOf(c),1);
+    s.hands[me] = h.join(",");
+    s.used = list(s.used).concat(s.top).join(",");
+    s.top = c; s.color = c[0] === "W" ? color : c[0]; s.drew = false;
+    if (!h.length) { s.win = me; return; }
+    let step = 1;
+    if (c[1] === "V") { s.dir = -s.dir; if (n === 2) step = 2; }
+    if (c[1] === "S") step = 2;
+    if (c[1] === "+" || c[1] === "F") { unoDraw(s, next(1), c[1] === "F" ? 4 : 2); step = 2; }
+    s.turn = next(step);
+  },
+  view(s, me, room){
+    room.p.forEach((p,i) => { const k = list(s.hands[i]).length; app.append(card(p, "Карт: " + k + (k === 1 ? " · 📢 УНО!" : ""), s.win === -1 && s.turn === i)); });
+    const my = s.turn === me && s.win === -1, table = el("div","",null,"felt"), hand = el("div","",null,"hand"), choose = el("div","",null,"hand");
+    table.append(unoFace(s.top), el("div", s.dir > 0 ? "↻" : "↺", null, "dir u" + s.color));
+    list(s.hands[me]).sort().forEach(c => {
+      const ok = my && unoFits(c,s), d = unoFace(c, ok ? "play" : "off");
+      if (ok) d.onclick = () => {
+        if (c[0] !== "W") return move({c});
+        choose.replaceChildren(el("p","Обери колір:"), ...[..."RGBY"].map(k => el("div","",() => move({c, color:k}), "uno u" + k)));
+      };
+      hand.append(d);
+    });
+    app.append(table, hand, choose);
+    if (my) app.append(s.drew ? el("button","⏭ Пропустити", () => move("pass")) : el("button","🂠 Взяти карту", () => move("draw")));
+  }
 };
 
 home();
