@@ -72,7 +72,7 @@ body{transition:background .8s}body.day{background:radial-gradient(circle at 50%
 .role.hidden{background:repeating-linear-gradient(45deg,#1d4580 0 10px,#0d2450 10px 20px)}
 .rM{background:linear-gradient(#a31621,#3a060b)}.rD{background:linear-gradient(#168a4a,#06331b)}.rS{background:linear-gradient(#2257c9,#0a1f52)}.rC{background:linear-gradient(#8a6a2f,#3a2a0e)}
 .timer{height:8px;border-radius:8px;background:linear-gradient(90deg,var(--red),var(--gold),var(--green));transition:width 1s linear;width:100%}
-.who.turn{animation:glow 1.4s ease-in-out infinite}@keyframes glow{50%{box-shadow:0 0 26px var(--gold)}}
+.who.turn.turn{animation:glow 1.4s ease-in-out infinite}@keyframes glow{50%{box-shadow:0 0 26px var(--gold)}}
 .code{animation:glow2 2s ease-in-out infinite}@keyframes glow2{50%{transform:scale(1.08)}}
 .uno{display:grid;place-items:center;width:52px;height:78px;border-radius:10px;border:3px solid #fff;font-size:26px;font-weight:900;color:#fff;text-shadow:2px 2px 0 #0007;box-shadow:0 3px 8px #0006}
 .uR{background:#d72631}.uG{background:#22933f}.uB{background:#1668c7}.uY{background:#e0a800}.uW{background:conic-gradient(#d72631 25%,#1668c7 0 50%,#22933f 0 75%,#e0a800 0)}
@@ -82,6 +82,14 @@ body{transition:background .8s}body.day{background:radial-gradient(circle at 50%
 .grid.board button{border:0;border-radius:2px;color:#222;font-size:9px;line-height:1.1;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:1}
 .board .c1{background:#f6e7c1}.board .c2{background:#e6cf95}.board .ladder{background:#8fdc8a}.board .bite{background:#f29a94}
 .die{font-size:72px;line-height:1;animation:enter .35s}
+.pop{animation:pop .4s ease-out}@keyframes pop{40%{transform:scale(1.25);filter:brightness(1.6)}}
+.boom{animation:boom .6s}@keyframes boom{20%{transform:scale(1.6) rotate(12deg);box-shadow:0 0 22px 8px #ffa600}50%{transform:scale(.8) rotate(-12deg)}}
+.deal{animation:deal .35s ease-out backwards}@keyframes deal{from{opacity:0;transform:translateY(-40px) rotate(-14deg)}}
+.die.roll{animation:roll .8s ease-out}@keyframes roll{from{transform:rotate(-720deg) scale(.3)}}
+.banner{position:fixed;left:8%;right:8%;top:38%;z-index:9;padding:26px 8px;border-radius:24px;font-size:30px;font-weight:900;color:#07152e;background:linear-gradient(#fff0a8,#ffc21f);box-shadow:0 0 50px var(--gold);pointer-events:none;animation:banner 2.5s forwards}
+@keyframes banner{0%{opacity:0;transform:scale(.2)}20%{opacity:1;transform:scale(1.12)}30%,80%{opacity:1;transform:none}100%{opacity:0}}
+.grid .man,.grid .fig,.board span{position:relative;z-index:2}.grid .man{position:absolute}
+.who{animation:enter .3s backwards}
 </style>
 </head>
 <body>
@@ -1004,6 +1012,91 @@ EXTRA.snake = {
     app.append(el("div", DICE[s.dice] || "🎲", null, "die"), el("p", s.last));
     if (s.turn === me && s.win === -1) app.append(el("button","🎲 Кинути кубик", () => move("roll"), "go"));
   }
+};
+
+// ===== Ефекти: рух, звук, перемога =====
+let audio = null, prev = {screen:""};
+function beep(...notes){
+  if (localStorage.mute === "1") return;
+  try {
+    audio = audio || new AudioContext();
+    notes.forEach((f,i) => {
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i*.09;
+      o.frequency.value = f; o.type = "triangle";
+      g.gain.setValueAtTime(.12,t); g.gain.exponentialRampToValueAtTime(.001,t+.18);
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t+.2);
+    });
+  } catch (e) {}
+}
+function slide(mark, from, to, path){
+  const rects = (path || [from,to]).map(e => e.getBoundingClientRect()), end = rects[rects.length-1];
+  const frames = [];
+  rects.forEach((r,i) => {
+    const at = `translate(${r.left-end.left}px,${r.top-end.top}px)`;
+    frames.push({transform:at + " scale(1)"});
+    if (i < rects.length-1) frames.push({transform:at + " translateY(-14px) scale(1.35)"});
+  });
+  frames.push({transform:"none"});
+  mark.animate?.(frames, {duration:Math.min(1600, path ? rects.length*180 : 350), easing:"ease-in-out"});
+}
+const sig = e => e.className + "|" + e.textContent + "|" + e.childElementCount + e.querySelectorAll(".dot").length;
+const plainRender = render;
+render = room => {
+  plainRender(room);
+  const s = room.s, screen = room.game + (s.on ? s.id : "lobby" + room.p.length);
+  const same = prev.screen === screen;
+  const cells = [...app.querySelectorAll(".grid button")], nowCells = cells.map(sig);
+  const items = [...app.querySelectorAll(".felt > *, .hand > *")], nowItems = items.map(sig);
+  const state = JSON.stringify(s);
+  let changed = false;
+  if (same && state !== prev.state) {
+    changed = true;
+    cells.forEach((c,i) => {
+      if (nowCells[i] === prev.cells[i]) return;
+      c.classList.add(c.className.includes("hit") || c.className.includes("dead") ? "boom" : "pop");
+    });
+    beep(440, 660);
+  }
+  const old = same ? [...prev.items] : [];
+  items.forEach((e,i) => {
+    const k = old.indexOf(nowItems[i]);
+    if (k >= 0) return void old.splice(k,1);
+    e.style.animationDelay = (same ? 0 : i*60) + "ms";
+    e.classList.add("deal");
+  });
+  if (changed && s.lm && (room.game === "chess" || room.game === "chk")) {
+    const me = room.p.findIndex(p => p.id === uid), [a,b] = list(s.lm).map(i => cells[me === 1 ? 63-i : i]);
+    if (b?.firstChild) { b.classList.remove("pop"); slide(b.firstChild, a, b); }
+  }
+  if (changed && room.game === "snake") {
+    const cell = n => { const r = Math.floor((n-1)/10), c = (n-1)%10; return cells[(9-r)*10 + (r%2 ? 9-c : c)]; };
+    s.pos.forEach((p,i) => {
+      const was = prev.pos?.[i] ?? p;
+      if (was === p) return;
+      const roll = Math.min(100, was + s.dice), path = [];
+      for (let n=Math.max(1,was); n<=roll; n++) path.push(cell(n));
+      if (roll !== p) path.push(cell(p));
+      cell(p).classList.remove("pop");
+      slide(cell(p).lastChild, null, null, path);
+      cell(p).style.overflow = "visible";
+    });
+    app.querySelector(".die")?.classList.add("roll");
+    beep(300, 420, 560);
+  }
+  const me = room.p.findIndex(p => p.id === uid);
+  if (changed && s.win !== -1 && prev.win === -1) {
+    const lost = room.game === "mafia" ? (s.roles[me] === "M") !== (s.win === 1) : s.win !== me;
+    lost ? beep(330, 260, 200) : beep(523, 659, 784, 1047);
+    const banner = el("div", lost ? "🏁 Гру завершено" : "🏆 ПЕРЕМОГА!", null, "banner");
+    document.body.append(banner);
+    setTimeout(() => banner.remove(), 2500);
+  }
+  const sound = el("button", localStorage.mute === "1" ? "🔇 Звук вимкнено" : "🔊 Звук увімкнено", () => {
+    localStorage.mute = localStorage.mute === "1" ? "0" : "1";
+    sound.textContent = localStorage.mute === "1" ? "🔇 Звук вимкнено" : "🔊 Звук увімкнено";
+  });
+  app.append(sound);
+  prev = {screen, state, cells:nowCells, items:nowItems, pos:s.pos && [...s.pos], win:s.win};
 };
 
 home();
