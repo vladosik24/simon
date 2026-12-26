@@ -90,6 +90,10 @@ body{transition:background .8s}body.day{background:radial-gradient(circle at 50%
 @keyframes banner{0%{opacity:0;transform:scale(.2)}20%{opacity:1;transform:scale(1.12)}30%,80%{opacity:1;transform:none}100%{opacity:0}}
 .grid .man,.grid .fig,.board span{position:relative;z-index:2}.grid .man{position:absolute}
 .who{animation:enter .3s backwards}
+.grid.ludo button{font-size:13px;padding:0}.grid.mono button{font-size:8px;aspect-ratio:auto;min-height:52px}.mono small{overflow-wrap:anywhere}
+.row{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}.row button{width:auto;min-width:46px;margin:0}
+.row .big{font-size:44px;line-height:1;padding:8px}.chosen{outline:4px solid var(--gold);transform:translateY(-8px)}
+.mydice{font-size:56px;letter-spacing:4px}.rules{background:#ffffff12;border-radius:12px;padding:8px 12px;margin-bottom:10px;text-align:left}
 </style>
 </head>
 <body>
@@ -427,48 +431,6 @@ const majority = v => {
 };
 
 Object.assign(EXTRA, {
-  mafia: {
-    fresh(n){
-      const roles = shuffle([..."M".repeat(n >= 7 ? 2 : 1) + "DS" + "C".repeat(n - (n >= 7 ? 4 : 3))]).join("");
-      return {roles, ts:Date.now(), alive:"1".repeat(n), phase:"night", picks:Array(n).fill("-"), checked:"", last:"Місто засинає…"};
-    },
-    move(s, t, me, room){
-      const end = t === "end";
-      if (end ? Date.now() - s.ts < TIME[s.phase]*1000 || s.alive[me] !== "1" : !actors(s).includes(me) || s.picks[me] !== "-" || s.alive[t] !== "1") return false;
-      if (!end) s.picks[me] = String(t);
-      if (!end && s.roles[me] === "S" && s.phase === "night") s.checked += (s.checked ? "," : "") + t;
-      const who = actors(s);
-      if (!end && who.some(i => s.picks[i] === "-")) return;
-      s.ts = Date.now();
-      const of = r => who.filter(i => s.roles[i] === r).map(i => s.picks[i]).filter(v => v !== "-");
-      let out = s.phase === "day" ? majority(who.map(i => s.picks[i]).filter(v => v !== "-")) : majority(of("M"));
-      if (s.phase === "night" && of("D").includes(String(out))) out = -1;
-      if (out >= 0) s.alive = put(s.alive, out, "0");
-      s.last = out < 0 ? (s.phase === "day" ? "Голоси розділилися, ніхто не вибув" : "Ніч минула без жертв")
-        : (s.phase === "day" ? "Місто вигнало: " : "Вночі вбито: ") + room.p[out].name;
-      const live = [...s.roles].filter((_,i) => s.alive[i] === "1"), maf = live.filter(r => r === "M").length;
-      if (!maf) s.win = 0;
-      else if (maf >= live.length - maf) s.win = 1;
-      s.phase = s.phase === "day" ? "night" : "day";
-      s.picks = s.picks.map(() => "-");
-    },
-    view(s, me, room){
-      const role = s.roles[me], over = s.win !== -1;
-      app.append(el("h3", over ? (s.win ? "🔫 Перемогла мафія" : "🎉 Перемогло місто") : s.phase === "day" ? "☀️ День: обговоріть у чаті й голосуйте" : "🌙 Ніч"),
-        el("p", s.last), el("p", "Твоя роль: " + ROLES[role]));
-      const can = !over && actors(s).includes(me) && s.picks[me] === "-";
-      room.p.forEach((p,i) => {
-        const known = over || (flipped === s.id && role === "M" && s.roles[i] === "M");
-        let note = s.alive[i] === "1" ? "Живий" : "💀 Вибув";
-        if (known) note += " · " + ROLES[s.roles[i]];
-        else if (role === "S" && list(s.checked).includes(String(i))) note += s.roles[i] === "M" ? " · 🔫 мафія" : " · не мафія";
-        app.append(card(p, note));
-        if (can && s.alive[i] === "1" && (i !== me || (role === "D" && s.phase === "night")))
-          app.append(el("button", (s.phase === "day" ? "🗳 Голосувати: " : role === "M" ? "🔫 Вбити: " : role === "D" ? "💉 Лікувати: " : "🔎 Перевірити: ") + p.name, () => move(i)));
-      });
-      if (!over && !can) app.append(el("p", "Чекаємо інших…"));
-    }
-  }
 });
 
 const list = x => x ? x.split(",") : [];
@@ -792,33 +754,7 @@ EXTRA.croc.view = (s, me) => {
   if (s.turn === me && s.win === -1) app.append(el("button","🧽 Стерти малюнок", () => move({clear:true})));
 };
 
-// ===== Мафія: картки й таймер, анімації =====
-const TIME = {night:45, day:120};
-const HINT = {M:["🔫","Уночі обери жертву. Не видай себе вдень."], D:["💉","Уночі врятуй одного гравця, можна себе."], S:["🕵️","Уночі перевіряй гравців і шукай мафію."], C:["🧑","Удень знайди мафію й проголосуй."]};
-let shown = "", clock = null, flipped = "";
-const mafiaView = EXTRA.mafia.view;
-EXTRA.mafia.view = (s, me, room) => {
-  const r = s.roles[me], open = flipped === s.id;
-  const c = el("div","",() => { flipped = open ? "" : s.id; render(room); },"role " + (open ? "r" + r : "hidden"));
-  c.append(el("b", open ? HINT[r][0] : "🎴"), el("h3", open ? ROLES[r] : "Твоя роль"), el("p", open ? HINT[r][1] : "Торкнись, щоб відкрити. Нікому не показуй."));
-  document.body.classList.toggle("day", s.phase === "day" && s.win === -1);
-  app.append(c);
-  if (s.win === -1) {
-    const bar = el("div","",null,"timer"), label = el("p");
-    app.append(bar, label);
-    const skip = el("button","⏭ Час вийшов, завершити фазу", () => move("end"), "go");
-    const tick = () => {
-      const left = Math.max(0, TIME[s.phase] - Math.floor((Date.now() - s.ts)/1000));
-      label.textContent = "⏳ " + left + " с";
-      bar.style.width = (100*left/TIME[s.phase]) + "%";
-      if (!left && !skip.isConnected && s.alive[me] === "1") label.after(skip);
-    };
-    clock = setInterval(tick, 1000);
-    setTimeout(tick);
-  }
-  mafiaView(s, me, room);
-  [...app.children].filter(e => e.tagName === "P" && e.textContent.startsWith("Твоя роль")).forEach(e => e.remove());
-};
+let shown = "", clock = null;
 function confetti(){
   for (let i=0;i<60;i++) {
     const p = el("span", ["🎉","✨","🎊","⭐","❄️"][i%5], null, "snow");
@@ -1097,6 +1033,324 @@ render = room => {
   });
   app.append(sound);
   prev = {screen, state, cells:nowCells, items:nowItems, pos:s.pos && [...s.pos], win:s.win};
+};
+
+// ===== Лудо, Монополія, компанія в крокодилі й доміно =====
+delete GAMES.mafia; delete ICONS.mafia; delete LIMITS.mafia;
+Object.assign(GAMES, {ludo:"Лудо", mono:"Монополія"}); Object.assign(ICONS, {ludo:"🎯", mono:"🏙"});
+Object.assign(LIMITS, {ludo:[2,6], mono:[2,6], croc:[2,6], domino:[2,6]});
+const ringAt = (k, side) => {
+  const r = Math.floor(k/side), c = k%side, m = side-1;
+  return r === 0 ? c : c === m ? m+r : r === m ? 3*m-c : c === 0 ? 4*m-r : -1;
+};
+const ring = (side, paint, cls) => grid(side, side*side, (b,k) => {
+  const i = ringAt(k, side);
+  if (i < 0) b.style.visibility = "hidden"; else paint(b,i);
+}, "board " + cls);
+const nums = x => x.split(",").map(Number);
+
+const ludoCell = (p, step) => (p*8 + step) % 48;
+const movable = (s, p) => nums(s.pos[p]).map((v,t) => (v < 0 ? s.dice === 6 : v < 48 && v + s.dice <= 48) ? t : -1).filter(t => t >= 0);
+EXTRA.ludo = {
+  fresh(n){ return {turn:Math.floor(Math.random()*n), pos:Array(n).fill("-1,-1"), dice:0, last:"Потрібна 6, щоб вивести фішку"}; },
+  move(s, a, me){
+    if (s.turn !== me) return false;
+    const n = s.pos.length, pass = () => { if (s.dice !== 6) s.turn = (me+1)%n; s.dice = 0; };
+    if (a === "roll") {
+      if (s.dice) return false;
+      s.dice = 1 + Math.floor(Math.random()*6);
+      s.last = "Випало " + s.dice;
+      if (!movable(s,me).length) pass();
+      return;
+    }
+    if (!s.dice || !movable(s,me).includes(a)) return false;
+    const mine = nums(s.pos[me]);
+    mine[a] = mine[a] < 0 ? 0 : mine[a] + s.dice;
+    s.pos[me] = mine.join(",");
+    if (mine[a] < 48) {
+      const at = ludoCell(me, mine[a]);
+      if (at % 8) s.pos.forEach((str,p) => {
+        if (p !== me) s.pos[p] = nums(str).map(v => v >= 0 && v < 48 && ludoCell(p,v) === at ? (s.last += " · 💥 збито!", -1) : v).join(",");
+      });
+    }
+    if (mine.every(v => v === 48)) s.win = me; else pass();
+  },
+  view(s, me, room){
+    room.p.forEach((p,i) => { const v = nums(s.pos[i]); app.append(card(p, CHIPS[i] + " вдома: " + v.filter(x => x < 0).length + " · фініш: " + v.filter(x => x === 48).length, s.win === -1 && s.turn === i)); });
+    app.append(ring(13, (b,i) => {
+      b.className = i%8 === 0 && i/8 < room.p.length ? "ladder" : i%2 ? "c1" : "c2";
+      b.textContent = s.pos.map((str,p) => nums(str).some(v => v >= 0 && v < 48 && ludoCell(p,v) === i) ? CHIPS[p] : "").join("") || (i%8 === 0 && i/8 < room.p.length ? "🏠" : "");
+    }, "ludo"), el("div", DICE[s.dice] || "🎲", null, "die"), el("p", s.last));
+    if (s.turn !== me || s.win !== -1) return;
+    if (!s.dice) return app.append(el("button","🎲 Кинути кубик", () => move("roll"), "go"));
+    const v = nums(s.pos[me]);
+    movable(s,me).forEach(t => app.append(el("button", CHIPS[me] + " Фішка " + (t+1) + (v[t] < 0 ? ": вийти" : ": ще " + (48-v[t]) + " до фінішу"), () => move(t))));
+  }
+};
+
+// [назва, значок, ціна, колір]; ціна 0: особлива клітинка
+const CITY = [["Старт","🏁",0],["Ужгород","",100,"#a0642c"],["Шанс","❓",0],["Чернівці","",120,"#a0642c"],["Податок","💸",0],["Луцьк","",140,"#4fc3f7"],["Парк","🌳",0],["Рівне","",160,"#4fc3f7"],["Полтава","",180,"#e84fa0"],["Шанс","❓",0],["Суми","",200,"#e84fa0"],["Черкаси","",220,"#ff9422"],["Відпочинок","☕",0],["Житомир","",240,"#ff9422"],["Вінниця","",260,"#e53935"],["Шанс","❓",0],["Запоріжжя","",280,"#e53935"],["Дніпро","",300,"#fdd835"],["Податок","💸",0],["Харків","",320,"#fdd835"],["Одеса","",350,"#43a047"],["Шанс","❓",0],["Львів","",380,"#2949c7"],["Київ","",400,"#2949c7"]];
+const rentOf = (s, i) => {
+  const o = s.owner[i], full = CITY.every((c,j) => c[3] !== CITY[i][3] || s.owner[j] === o);
+  return Math.round(CITY[i][2] / 4) * (full ? 2 : 1);
+};
+function monoNext(s, me){
+  const n = s.money.length;
+  s.phase = "roll"; s.turns++;
+  const alive = s.money.map((m,i) => m >= 0 ? i : -1).filter(i => i >= 0);
+  if (alive.length === 1) { s.win = alive[0]; return; }
+  if (s.turns >= 30*n) {
+    const worth = s.money.map((m,p) => m < 0 ? -1 : m + CITY.reduce((t,c,i) => t + (s.owner[i] === String(p) ? c[2] : 0), 0));
+    s.win = worth.indexOf(Math.max(...worth)); return;
+  }
+  for (let k=1;k<=n;k++) if (s.money[(me+k)%n] >= 0) { s.turn = (me+k)%n; return; }
+}
+EXTRA.mono = {
+  fresh(n){ return {turn:Math.floor(Math.random()*n), money:Array(n).fill(1500), pos:Array(n).fill(0), owner:".".repeat(24), phase:"roll", turns:0, dice:0, last:"Кидайте кубик!"}; },
+  move(s, a, me){
+    if (s.turn !== me) return false;
+    if (s.phase === "buy") {
+      const i = s.pos[me];
+      if (a === "buy") { if (s.money[me] < CITY[i][2]) return false; s.money[me] -= CITY[i][2]; s.owner = put(s.owner, i, String(me)); s.last = "Куплено: " + CITY[i][0]; }
+      else if (a !== "skip") return false;
+      return monoNext(s, me);
+    }
+    if (a !== "roll") return false;
+    s.dice = 1 + Math.floor(Math.random()*6);
+    const i = (s.pos[me] + s.dice) % 24, [name, icon, price] = CITY[i];
+    if (i < s.pos[me]) s.money[me] += 200;
+    s.pos[me] = i;
+    s.last = "Випало " + s.dice + ": " + name;
+    if (icon === "💸") { s.money[me] -= 150; s.last += " −150"; }
+    if (icon === "❓") { const x = [200,100,50,-50,-100,-150][Math.floor(Math.random()*6)]; s.money[me] += x; s.last += (x > 0 ? " +" : " ") + x; }
+    const o = s.owner[i];
+    if (price && o === "." && s.money[me] >= price) { s.phase = "buy"; return; }
+    if (price && o !== "." && +o !== me) {
+      const rent = rentOf(s,i), paid = Math.min(rent, Math.max(0, s.money[me]));
+      s.money[me] -= rent; s.money[+o] += paid; s.last += " · оренда " + rent;
+    }
+    if (s.money[me] < 0) { s.owner = [...s.owner].map(c => c === String(me) ? "." : c).join(""); s.last += " · 💀 банкрут"; }
+    monoNext(s, me);
+  },
+  view(s, me, room){
+    room.p.forEach((p,i) => app.append(card(p, CHIPS[i] + (s.money[i] < 0 ? " банкрут" : " ₴" + s.money[i] + " · " + CITY[s.pos[i]][0]), s.win === -1 && s.turn === i)));
+    app.append(ring(7, (b,i) => {
+      const [name, icon, price, color] = CITY[i], o = s.owner[i];
+      b.className = "c1";
+      if (color) b.style.borderTop = "7px solid " + color;
+      b.append(el("small", (o !== "." ? CHIPS[+o] : icon) + name), el("span", s.pos.map((p,k) => p === i && s.money[k] >= 0 ? CHIPS[k] : "").join("") || (price ? "₴" + price : "")));
+    }, "mono"), el("div", DICE[s.dice] || "🎲", null, "die"), el("p", s.last));
+    if (s.turn !== me || s.win !== -1) return;
+    if (s.phase === "roll") return app.append(el("button","🎲 Кинути кубик", () => move("roll"), "go"));
+    const c = CITY[s.pos[me]];
+    app.append(el("button","🏠 Купити " + c[0] + " за ₴" + c[2], () => move("buy"), "go"), el("button","Пропустити", () => move("skip")));
+  }
+};
+
+DOMINO.fresh = n => {
+  const d = [], each = n <= 4 ? 7 : n === 5 ? 5 : 4;
+  for (let a=0;a<7;a++) for (let b=a;b<7;b++) d.push(""+a+b);
+  shuffle(d);
+  return {turn:Math.floor(Math.random()*n), passes:0, chain:"", hands:[...Array(n)].map(() => d.splice(0,each).join(",")), pile:d.join(",")};
+};
+EXTRA.domino.fresh = DOMINO.fresh;
+
+const croc2 = EXTRA.croc.view;
+EXTRA.croc.fresh = n => ({turn:Math.floor(Math.random()*n), score:Array(n).fill(0), tried:"", last:"", ...newWord()});
+EXTRA.croc.move = (s, a, me) => {
+  const n = s.score.length;
+  const next = () => { s.turn = (s.turn+1)%n; s.tried = ""; Object.assign(s, newWord()); };
+  if (a.line || a.clear) {
+    if (s.turn !== me) return false;
+    s.draw = a.clear ? "" : s.draw + a.line + ";";
+    return;
+  }
+  if (s.turn === me || list(s.tried).includes(String(me))) return false;
+  if (a.guess === s.word) {
+    s.last = "✅ Вгадано: " + s.word;
+    if (++s.score[me] >= 5) s.win = me; else next();
+  } else {
+    s.tried = list(s.tried).concat(me).join(",");
+    if (list(s.tried).length === n-1) { s.last = "❌ Ніхто не вгадав: " + s.word; next(); }
+  }
+};
+EXTRA.croc.view = (s, me, room) => {
+  room.p.forEach((p,i) => app.append(card(p, (s.turn === i ? "🎨 Малює" : "Вгадує") + " · очки: " + s.score[i], s.win === -1 && s.turn === i)));
+  croc2(s, me);
+  [...app.children].find(e => e.textContent.startsWith("Рахунок"))?.replaceWith(el("p", "Гра до 5 очок. " + s.last));
+  if (list(s.tried).includes(String(me))) { app.querySelectorAll(".opt").forEach(b => b.remove()); app.append(el("p","Не вгадав. Чекаємо інших…")); }
+};
+
+// ===== Вірю-не вірю, Кості-блеф, Зонк, правила =====
+["snake","mono","uno"].forEach(g => { delete GAMES[g]; delete ICONS[g]; delete LIMITS[g]; });
+Object.assign(GAMES, {bluff:"Вірю — не вірю", perudo:"Кості-блеф", zonk:"Зонк"});
+Object.assign(ICONS, {bluff:"🤥", perudo:"🎲", zonk:"🔥"});
+Object.assign(LIMITS, {bluff:[2,6], perudo:[2,6], zonk:[2,6]});
+const roll = n => Array.from({length:n}, () => 1 + Math.floor(Math.random()*6)).join("");
+const die = d => ["","⚀","⚁","⚂","⚃","⚄","⚅"][d];
+
+EXTRA.bluff = {
+  fresh(n){
+    const deck = shuffle([..."♠♥♦♣"].flatMap(u => [...RANKS].map(r => r+u)));
+    return {turn:Math.floor(Math.random()*n), hands:[...Array(n)].map((_,p) => deck.filter((_,i) => i%n === p).join(",")), pile:"", rank:"", last:-1, lastN:0, note:"Поклади 1–4 карти й назви їх"};
+  },
+  move(s, a, me, room){
+    if (s.turn !== me) return false;
+    const n = s.hands.length;
+    if (a.check) {
+      if (s.last < 0) return false;
+      const truth = list(s.pile).slice(-s.lastN).every(c => c[0] === s.rank);
+      const loser = truth ? me : s.last;
+      s.note = (truth ? "✅ Була правда! " : "🤥 Брехня! ") + room.p[loser].name + " забирає " + list(s.pile).length + " карт";
+      if (truth && !s.hands[s.last]) s.win = s.last;
+      s.hands[loser] = list(s.hands[loser]).concat(list(s.pile)).join(",");
+      s.turn = truth ? (me+1)%n : me;
+      s.pile = ""; s.rank = ""; s.last = -1;
+      return;
+    }
+    const h = list(s.hands[me]), cards = a.cards || [];
+    if (cards.length < 1 || cards.length > 4 || !cards.every(c => h.includes(c))) return false;
+    if (s.last >= 0 && !s.hands[s.last]) { s.win = s.last; return; }
+    if (!s.rank) { if (!RANKS.includes(a.rank)) return false; s.rank = a.rank; }
+    s.hands[me] = h.filter(c => !cards.includes(c)).join(",");
+    s.pile = list(s.pile).concat(cards).join(",");
+    s.last = me; s.lastN = cards.length;
+    s.note = room.p[me].name + " кладе " + cards.length + " × «" + cardName(s.rank + " ").trim() + "»";
+    s.turn = (me+1)%n;
+  },
+  view(s, me, room){
+    room.p.forEach((p,i) => app.append(card(p, "Карт: " + list(s.hands[i]).length, s.win === -1 && s.turn === i)));
+    const felt = el("div","",null,"felt"), hand = el("div","",null,"hand"), picked = new Set();
+    list(s.pile).forEach(() => felt.append(el("div","",null,"back")));
+    app.append(felt, el("p", s.note));
+    list(s.hands[me]).sort((a,b) => RANKS.indexOf(a[0]) - RANKS.indexOf(b[0])).forEach(c => {
+      const d = durakFace(c);
+      d.onclick = () => { picked.has(c) ? picked.delete(c) : picked.size < 4 && picked.add(c); d.classList.toggle("chosen", picked.has(c)); };
+      hand.append(d);
+    });
+    app.append(hand);
+    if (s.turn !== me || s.win !== -1) return;
+    const put_ = rank => picked.size ? move({cards:[...picked], rank}) : alert("Спочатку обери карти");
+    if (s.rank) app.append(el("button","🂠 Покласти як «" + cardName(s.rank + " ").trim() + "»", () => put_(s.rank), "go"));
+    else {
+      const row = el("div","",null,"row");
+      [...RANKS].forEach(r => row.append(el("button", cardName(r + " ").trim(), () => put_(r))));
+      app.append(el("p","Обери карти, потім назви їх:"), row);
+    }
+    if (s.last >= 0) app.append(el("button","🤨 Не вірю!", () => move({check:true})));
+  }
+};
+
+EXTRA.perudo = {
+  fresh(n){ return {turn:Math.floor(Math.random()*n), dice:[...Array(n)].map(() => roll(5)), count:0, face:0, last:-1, note:"Зроби першу ставку"}; },
+  move(s, a, me, room){
+    if (s.turn !== me) return false;
+    const n = s.dice.length, next = i => { do i = (i+1)%n; while (!s.dice[i]); return i; };
+    const total = s.dice.join("").length;
+    if (a.liar) {
+      if (s.last < 0) return false;
+      const real = [...s.dice.join("")].filter(d => +d === s.face).length;
+      const loser = real >= s.count ? me : s.last;
+      s.note = "Було " + real + " × " + die(s.face) + " при ставці " + s.count + ". " + room.p[loser].name + " втрачає кубик";
+      const left = s.dice.map((d,i) => d.length - (i === loser ? 1 : 0));
+      s.dice = left.map(k => k ? roll(k) : "");
+      s.count = 0; s.face = 0; s.last = -1;
+      const alive = left.map((k,i) => k ? i : -1).filter(i => i >= 0);
+      if (alive.length === 1) s.win = alive[0];
+      else s.turn = left[loser] ? loser : next(loser);
+      return;
+    }
+    const {count, face} = a;
+    if (face < 1 || face > 6 || count < 1 || count > total || !(count > s.count || (count === s.count && face > s.face))) return false;
+    s.count = count; s.face = face; s.last = me;
+    s.note = room.p[me].name + ": щонайменше " + count + " × " + die(face);
+    s.turn = next(me);
+  },
+  view(s, me, room){
+    room.p.forEach((p,i) => app.append(card(p, s.dice[i] ? "Кубиків: " + s.dice[i].length : "Вибув", s.win === -1 && s.turn === i)));
+    app.append(el("h3", s.note), el("div", [...s.dice[me]].map(die).join(" "), null, "mydice"), el("p","Усього кубиків на столі: " + s.dice.join("").length));
+    if (s.turn !== me || s.win !== -1) return;
+    let count = s.count || 1;
+    const label = el("h3"), row = el("div","",null,"row"), show = () => label.textContent = "Кількість: " + count;
+    const max = s.dice.join("").length;
+    for (let f=1;f<=6;f++) row.append(el("button", die(f), () => { if (move({count, face:f}) === undefined && !(count > s.count || (count === s.count && f > s.face))) alert("Ставка має бути вищою за попередню"); }, "big"));
+    show();
+    app.append(label, el("button","➖", () => { count = Math.max(s.count || 1, count-1); show(); }, "opt"), el("button","➕", () => { count = Math.min(max, count+1); show(); }, "opt"), el("p","Натисни грань, щоб зробити ставку:"), row);
+    if (s.last >= 0) app.append(el("button","🤨 Брехня!", () => move({liar:true}), "go"));
+  }
+};
+
+function points(dice){
+  if (!dice.length) return 0;
+  if ([...dice].sort().join("") === "123456") return 1500;
+  let total = 0;
+  for (let f=1;f<=6;f++) {
+    const k = [...dice].filter(d => +d === f).length;
+    if (k >= 3) total += (f === 1 ? 1000 : f*100) * 2**(k-3);
+    else if (k && f === 1) total += 100*k;
+    else if (k && f === 5) total += 50*k;
+    else if (k) return 0;
+  }
+  return total;
+}
+const canScore = d => /[15]/.test(d) || [..."2346"].some(f => d.split(f).length > 3) || [...d].sort().join("") === "123456";
+EXTRA.zonk = {
+  fresh(n){ return {turn:Math.floor(Math.random()*n), score:Array(n).fill(0), dice:"", sum:0, note:"Кидай кубики"}; },
+  move(s, a, me){
+    if (s.turn !== me) return false;
+    const pass = () => { s.turn = (me+1)%s.score.length; s.dice = ""; s.sum = 0; };
+    let count = 6;
+    if (s.dice) {
+      const keep = a.keep || [], got = points(keep.map(i => s.dice[i]).join(""));
+      if (!got) return false;
+      s.sum += got;
+      if (a.act === "bank") {
+        s.score[me] += s.sum;
+        s.note = "Забрано " + s.sum;
+        if (s.score[me] >= 3000) s.win = me; else pass();
+        return;
+      }
+      count = s.dice.length - keep.length || 6;
+    }
+    s.dice = roll(count);
+    s.note = "Обери очкові кубики";
+    if (!canScore(s.dice)) { s.note = "💥 Зонк! Випало " + [...s.dice].map(die).join("") + ", очки ходу згоріли"; pass(); }
+  },
+  view(s, me, room){
+    room.p.forEach((p,i) => app.append(card(p, "Очки: " + s.score[i] + " з 3000", s.win === -1 && s.turn === i)));
+    const row = el("div","",null,"row"), info = el("p"), my = s.turn === me && s.win === -1, picked = new Set();
+    const show = () => info.textContent = "За хід: " + s.sum + (picked.size ? " + " + points([...picked].map(i => s.dice[i]).join("")) : "");
+    [...s.dice].forEach((d,i) => {
+      const b = el("button", die(+d), () => { if (!my) return; picked.has(i) ? picked.delete(i) : picked.add(i); b.classList.toggle("chosen", picked.has(i)); show(); }, "big");
+      row.append(b);
+    });
+    show();
+    app.append(el("h3", s.note), row, info);
+    if (!my) return;
+    if (!s.dice) return app.append(el("button","🎲 Кинути", () => move({}), "go"));
+    const act = kind => points([...picked].map(i => s.dice[i]).join("")) ? move({keep:[...picked], act:kind}) : alert("Обери тільки очкові кубики: 1, 5 або три однакові");
+    app.append(el("button","🎲 Кинути решту", () => act("roll")), el("button","💰 Забрати очки", () => act("bank"), "go"));
+  }
+};
+
+const RULES = {
+  durak:"Відбивайся старшою картою тієї ж масті або козирем. Інші підкидають карти тих самих номіналів. Хто останній лишився з картами, той дурень.",
+  chk:"Ходи по темних клітинках. Бити обов’язково. Дамка ходить на будь-яку відстань.",
+  chess:"Постав мат королю суперника. Рокіровки та взяття на проході немає.",
+  croc:"Один малює слово, інші обирають відповідь. Кожен має одну спробу. Гра до 5 очок.",
+  domino:"Прикладай кістку з таким самим числом до краю. Нема чим ходити — бери з базару.",
+  sea:"Розстав флот і стріляй по черзі. Влучив — стріляєш ще.",
+  ludo:"Викинь 6, щоб вивести фішку. Обирай, якою ходити, і збивай чужі. Перемагає той, хто першим провів обидві.",
+  bluff:"Клади карти сорочкою догори й називай номінал, можна брехати. Наступний кладе ще або каже «Не вірю». Хто помилився, забирає стіл. Перемагає той, хто перший позбувся карт.",
+  perudo:"Кожен бачить лише свої кубики. Ставка: скільки кубиків з такою гранню є в усіх разом. Підвищуй або кажи «Брехня!». Хто програв, втрачає кубик.",
+  zonk:"Кидай кубики й відкладай очкові: 1 = 100, 5 = 50, три однакові = число × 100 (три одиниці = 1000), 1–6 поспіль = 1500. Ризикуй далі або забирай. Нема очкових — усе згорає. Ціль: 3000."
+};
+const noRules = render;
+render = room => {
+  noRules(room);
+  const box = el("details","",null,"rules");
+  box.append(el("summary","❓ Як грати"), el("p", RULES[room.game] || ""));
+  app.firstChild.after(box);
 };
 
 home();
