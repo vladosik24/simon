@@ -78,6 +78,10 @@ body{transition:background .8s}body.day{background:radial-gradient(circle at 50%
 .uR{background:#d72631}.uG{background:#22933f}.uB{background:#1668c7}.uY{background:#e0a800}.uW{background:conic-gradient(#d72631 25%,#1668c7 0 50%,#22933f 0 75%,#e0a800 0)}
 .uno.play{transform:translateY(-8px);box-shadow:0 0 14px var(--gold)}.uno.off{opacity:.55}
 .dir{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:28px}
+.grid.board{gap:1px;border:5px solid #7a4a1d;border-radius:8px}
+.grid.board button{border:0;border-radius:2px;color:#222;font-size:9px;line-height:1.1;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:1}
+.board .c1{background:#f6e7c1}.board .c2{background:#e6cf95}.board .ladder{background:#8fdc8a}.board .bite{background:#f29a94}
+.die{font-size:72px;line-height:1;animation:enter .35s}
 </style>
 </head>
 <body>
@@ -966,6 +970,39 @@ EXTRA.uno = {
     });
     app.append(table, hand, choose);
     if (my) app.append(s.drew ? el("button","⏭ Пропустити", () => move("pass")) : el("button","🂠 Взяти карту", () => move("draw")));
+  }
+};
+
+// ===== Змії та драбини =====
+LIMITS.snake = [2,6]; GAMES.snake = "Змії та драбини"; ICONS.snake = "🐍";
+const LADDERS = {4:14, 9:31, 21:42, 28:84, 36:44, 51:67, 71:91};
+const SNAKES = {17:7, 54:34, 62:19, 64:60, 87:24, 93:73, 98:79};
+const CHIPS = ["🔴","🔵","🟢","🟡","🟣","🟠"], DICE = ["","⚀","⚁","⚂","⚃","⚄","⚅"];
+EXTRA.snake = {
+  fresh(n){ return {turn:Math.floor(Math.random()*n), pos:Array(n).fill(0), dice:0, last:"Кидай кубик!"}; },
+  move(s, a, me){
+    if (s.turn !== me) return false;
+    const d = 1 + Math.floor(Math.random()*6);
+    let to = s.pos[me] + d, note = "";
+    s.dice = d;
+    if (to > 100) { to = s.pos[me]; note = ", треба рівно до 100"; }
+    else if (LADDERS[to]) { to = LADDERS[to]; note = " 🪜 драбина вгору!"; }
+    else if (SNAKES[to]) { to = SNAKES[to]; note = " 🐍 змія вниз!"; }
+    s.pos[me] = to;
+    s.last = "Випало " + d + note;
+    if (to === 100) s.win = me;
+    else if (d !== 6) s.turn = (me+1) % s.pos.length;
+  },
+  view(s, me, room){
+    room.p.forEach((p,i) => app.append(card(p, CHIPS[i] + " клітинка " + s.pos[i], s.win === -1 && s.turn === i)));
+    app.append(grid(10,100,(b,k) => {
+      const row = 9 - Math.floor(k/10), col = row%2 ? 9 - k%10 : k%10, n = row*10 + col + 1;
+      b.className = LADDERS[n] ? "ladder" : SNAKES[n] ? "bite" : (row+col)%2 ? "c1" : "c2";
+      const here = s.pos.map((p,i) => p === n ? CHIPS[i] : "").join("");
+      b.append(el("small", String(n)), el("span", here || (LADDERS[n] ? "🪜" + LADDERS[n] : SNAKES[n] ? "🐍" + SNAKES[n] : "")));
+    }, "board"));
+    app.append(el("div", DICE[s.dice] || "🎲", null, "die"), el("p", s.last));
+    if (s.turn === me && s.win === -1) app.append(el("button","🎲 Кинути кубик", () => move("roll"), "go"));
   }
 };
 
