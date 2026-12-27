@@ -94,11 +94,22 @@ body{transition:background .8s}body.day{background:radial-gradient(circle at 50%
 .row{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}.row button{width:auto;min-width:46px;margin:0}
 .row .big{font-size:44px;line-height:1;padding:8px}.chosen{outline:4px solid var(--gold);transform:translateY(-8px)}
 .mydice{font-size:56px;letter-spacing:4px}.rules{background:#ffffff12;border-radius:12px;padding:8px 12px;margin-bottom:10px;text-align:left}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:#061027ee;border-top:1px solid #4fd2ff55;z-index:5}
+nav button{margin:0;padding:6px;background:none;border-color:transparent;opacity:.6}nav button b{display:block;font-size:24px}
+nav .active{opacity:1;background:#1d4580;border-color:var(--neon)}main{padding-bottom:80px}
+.ava.huge{width:110px;height:110px;font-size:42px;margin:auto;box-shadow:0 0 24px var(--neon)}
+.xp{height:10px;border-radius:8px;background:#ffffff22;overflow:hidden}.xp i{display:block;height:100%;background:linear-gradient(90deg,var(--neon),var(--gold))}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}.tiles div{background:#ffffff14;border-radius:14px;padding:10px 4px}
+.tiles b{display:block;font-size:26px;color:var(--gold)}.tiles small{opacity:.75}
+.ach{text-align:left;background:#ffffff0d;border-radius:12px;padding:10px 14px;margin:5px 0;opacity:.5}.ach.done{opacity:1;background:#ffffff1c}
+.pad{display:grid;grid-template-columns:repeat(3,64px) 1fr;grid-template-rows:repeat(3,58px);gap:6px;margin:10px 0;user-select:none}
+.pad button{margin:0;padding:0;font-size:26px;touch-action:none}.pad .d0{grid-area:1/2}.pad .d3{grid-area:2/1}.pad .d1{grid-area:2/3}.pad .d2{grid-area:3/2}
+.pad .fire{grid-area:1/4/4/5;justify-self:end;align-self:center;width:90px;height:90px;border-radius:50%;font-size:40px;background:var(--red)}
 </style>
 </head>
 <body>
 <main id="app">Завантаження…</main>
-<script>window.onerror = (m,f,l) => { document.getElementById("app").textContent = "Помилка: " + m + " (рядок " + l + ")"; };</script>
+<script>window.onerror = (m,f,l) => { const a = document.getElementById("app"); if (a.textContent === "Завантаження…") a.textContent = "Помилка: " + m + " (рядок " + l + ")"; };</script>
 <script>
 // Посилання на Mini App з BotFather, напр. https://t.me/MyBot/games
 const APP_LINK = "https://t.me/SimonUkraineBot/simon";
@@ -1352,6 +1363,250 @@ render = room => {
   box.append(el("summary","❓ Як грати"), el("p", RULES[room.game] || ""));
   app.firstChild.after(box);
 };
+
+// ===== Вкладки та профіль =====
+let tab = "play", stats = {};
+try { stats = JSON.parse(localStorage.stats || "{}"); } catch (e) {}
+const cloud = tg?.isVersionAtLeast?.("6.9") ? tg.CloudStorage : null;
+const sum = k => Object.values(stats.games || {}).reduce((t,g) => t + (g[k] || 0), 0);
+cloud?.getItem("stats", (err, v) => {
+  try {
+    const c = JSON.parse(v || "null");
+    const total = x => Object.values(x?.games || {}).reduce((t,g) => t + g.p, 0);
+    if (total(c) > total(stats)) { stats = c; if (!ref) home(); }
+  } catch (e) {}
+});
+function record(room){
+  const s = room.s, me = room.p.findIndex(p => p.id === uid);
+  if (!s.on || s.win === -1 || me < 0 || (stats.seen || []).includes(s.id)) return;
+  const res = !LIMITS[room.game] && s.win === 2 ? "d" : s.win === me ? "w" : "l";
+  stats.games = stats.games || {};
+  const g = stats.games[room.game] = stats.games[room.game] || {p:0, w:0, l:0, d:0};
+  g.p++; g[res]++;
+  stats.streak = res === "w" ? (stats.streak || 0) + 1 : 0;
+  stats.best = Math.max(stats.best || 0, stats.streak);
+  stats.seen = [...(stats.seen || []), s.id].slice(-30);
+  localStorage.stats = JSON.stringify(stats);
+  cloud?.setItem("stats", localStorage.stats);
+}
+const withStats = render;
+render = room => { record(room); withStats(room); };
+
+function playTab(box){
+  const input = el("input"), rooms = el("div"), menu = el("div","",null,"menu");
+  input.placeholder = "Код кімнати";
+  for (const g in GAMES) {
+    const b = el("button", GAMES[g], () => enter(Math.random().toString(36).slice(2,8).toUpperCase(), g).catch(fail));
+    b.prepend(el("b", ICONS[g]));
+    menu.append(b);
+  }
+  box.append(el("h1","Ігри з друзями"), input, el("button","🔑 Приєднатися за кодом", () => join(input.value).catch(fail)), rooms, el("h3","Створити гру"), menu);
+  watchRooms(rooms);
+}
+function profileTab(box){
+  const played = sum("p"), wins = sum("w");
+  const level = 1 + Math.floor((wins*3 + played) / 20), xp = (wins*3 + played) % 20;
+  const fav = Object.entries(stats.games || {}).sort((a,b) => b[1].p - a[1].p)[0]?.[0];
+  const face = avatar(self);
+  face.classList.add("huge");
+  const bar = el("div","",null,"xp");
+  bar.append(el("i"));
+  bar.firstChild.style.width = xp*5 + "%";
+  const tiles = el("div","",null,"tiles");
+  [["Ігор",played],["Перемог",wins],["Поразок",sum("l")],["Нічиїх",sum("d")],["% перемог",played ? Math.round(100*wins/played) : 0],["Краща серія",stats.best || 0]].forEach(([name,v]) => {
+    const t = el("div");
+    t.append(el("b", String(v)), el("small", name));
+    tiles.append(t);
+  });
+  box.append(face, el("h1", self.name), el("p", (self.username ? "@" + self.username + " · " : "") + "Рівень " + level), bar, tiles);
+  if (GAMES[fav]) box.append(el("p","Улюблена гра: " + ICONS[fav] + " " + GAMES[fav]));
+  box.append(el("h3","Досягнення"));
+  [["🎮","Перша гра",played >= 1],["🏆","Перша перемога",wins >= 1],["🔥","3 перемоги поспіль",(stats.best || 0) >= 3],["💯","50 зіграних ігор",played >= 50],["🧭","5 різних ігор",Object.keys(stats.games || {}).length >= 5],["👑","25 перемог",wins >= 25]].forEach(([icon,name,done]) =>
+    box.append(el("div", (done ? icon : "🔒") + " " + name, null, "ach" + (done ? " done" : ""))));
+  Object.entries(stats.games || {}).forEach(([g,v]) => { if (GAMES[g]) box.append(el("div", ICONS[g] + " " + GAMES[g] + ": " + v.w + " перемог із " + v.p, null, "ach done")); });
+}
+home = function(){
+  ref?.off();
+  ref = null;
+  stopRooms();
+  document.body.classList.remove("day");
+  const box = el("div"), nav = el("nav");
+  [["play","🎮","Грати"],["profile","👤","Профіль"]].forEach(([id,icon,name]) => {
+    const b = el("button", name, () => { tab = id; home(); }, tab === id ? "active" : "");
+    b.prepend(el("b", icon));
+    nav.append(b);
+  });
+  app.replaceChildren(box, nav);
+  (tab === "play" ? playTab : profileTab)(box);
+};
+
+// ===== Живі ігри: хост рахує, інші надсилають керування =====
+Object.keys(GAMES).forEach(g => { delete GAMES[g]; delete ICONS[g]; delete LIMITS[g]; });
+Object.assign(GAMES, {bomber:"Бомбер", tanks:"Танчики", arena:"Змійка-арена", paint:"Захоплення"});
+Object.assign(ICONS, {bomber:"💣", tanks:"🚀", arena:"🐍", paint:"🎨"});
+Object.assign(LIMITS, {bomber:[2,4], tanks:[2,4], arena:[2,6], paint:[2,6]});
+Object.keys(GAMES).forEach(g => EXTRA[g] = {fresh:() => ({}), move:() => false, view(){}});
+const W = 15, VEC = [[0,-1],[1,0],[0,1],[-1,0]], COLORS = ["#ff3b47","#2e8bff","#2fd45a","#ffd23f","#c96bff","#ff922b"];
+const SPAWN = [[1,1],[13,13],[13,1],[1,13],[7,1],[7,13]];
+const at = (x,y) => y*W + x;
+function newLive(game, n){
+  const walls = game === "bomber" || game === "tanks";
+  const map = [...Array(W*W)].map((_,i) => {
+    const x = i%W, y = Math.floor(i/W);
+    if (!x || !y || x === W-1 || y === W-1 || (walls && x%2 === 0 && y%2 === 0)) return "#";
+    const free = SPAWN.slice(0,n).some(([a,b]) => Math.abs(a-x) + Math.abs(b-y) < 3);
+    return walls && !free && Math.random() < (game === "bomber" ? .55 : .2) ? "+" : ".";
+  });
+  const pl = SPAWN.slice(0,n).map(([x,y]) => ({x, y, d:y < 7 ? 2 : 0, hp:game === "tanks" ? 3 : 1, body:[at(x,y)], m:0, a:0}));
+  return {map:map.join(""), pl, shots:[], fire:[], t:0, win:-1};
+}
+function step(game, st, input){
+  st.t++;
+  const map = [...st.map], alive = () => st.pl.filter(p => p.hp > 0);
+  st.fire = st.fire.filter(f => --f.life > 0);
+  const blocked = (x,y) => map[at(x,y)] !== "." || (game !== "paint" && st.pl.some(p => p.hp > 0 && p.x === x && p.y === y)) || (game === "bomber" && st.shots.some(b => b.x === x && b.y === y));
+  st.pl.forEach((p,i) => {
+    if (p.hp <= 0) return;
+    const c = input[i] || {}, tapped = (c.m || 0) !== p.m, fired = (c.a || 0) !== p.a;
+    p.m = c.m || 0; p.a = c.a || 0;
+    if (game === "arena") {
+      if (c.d >= 0 && (c.d + 2) % 4 !== p.d) p.d = c.d;
+      const x = p.x + VEC[p.d][0], y = p.y + VEC[p.d][1];
+      if (map[at(x,y)] !== "." || st.pl.some(q => q.hp > 0 && q.body.includes(at(x,y)))) { p.hp = 0; return; }
+      p.x = x; p.y = y; p.body.push(at(x,y));
+      if (p.body.length > 3 + Math.floor(st.t/6)) p.body.shift();
+      return;
+    }
+    if (fired && !st.shots.some(b => b.by === i)) st.shots.push({by:i, x:p.x, y:p.y, d:p.d, life:12});
+    if (c.d >= 0 && (c.h || tapped)) {
+      p.d = c.d;
+      const x = p.x + VEC[c.d][0], y = p.y + VEC[c.d][1];
+      if (!blocked(x,y)) { p.x = x; p.y = y; }
+    }
+  });
+  if (game === "paint") st.pl.forEach((p,i) => map[at(p.x,p.y)] = String(i));
+  if (game === "tanks") st.shots = st.shots.filter(b => {
+    for (let k=0;k<2;k++) {
+      b.x += VEC[b.d][0]; b.y += VEC[b.d][1];
+      const j = at(b.x,b.y), hit = st.pl.find((p,i) => i !== b.by && p.hp > 0 && p.x === b.x && p.y === b.y);
+      if (hit) { hit.hp--; st.fire.push({i:j, life:3}); return false; }
+      if (map[j] !== ".") { if (map[j] === "+") map[j] = "."; st.fire.push({i:j, life:2}); return false; }
+    }
+    return true;
+  });
+  if (game === "bomber") {
+    st.shots.forEach(b => b.life--);
+    let bomb;
+    while ((bomb = st.shots.find(b => b.life <= 0))) {
+      st.shots.splice(st.shots.indexOf(bomb),1);
+      st.fire.push({i:at(bomb.x,bomb.y), life:3});
+      VEC.forEach(([dx,dy]) => {
+        for (let k=1;k<=2;k++) {
+          const x = bomb.x+dx*k, y = bomb.y+dy*k, j = at(x,y);
+          if (map[j] === "#") break;
+          st.fire.push({i:j, life:3});
+          st.shots.forEach(o => { if (o.x === x && o.y === y) o.life = 0; });
+          if (map[j] === "+") { map[j] = "."; break; }
+        }
+      });
+    }
+    st.pl.forEach(p => { if (st.fire.some(f => f.i === at(p.x,p.y))) p.hp = 0; });
+  }
+  st.map = map.join("");
+  const n = st.pl.length, left = alive();
+  if (game === "paint") {
+    if (st.t >= 300) {
+      const score = st.pl.map((_,i) => map.filter(c => c === String(i)).length), max = Math.max(...score);
+      st.win = score.filter(v => v === max).length > 1 ? n : score.indexOf(max);
+    }
+  } else if (left.length < 2) st.win = left.length ? st.pl.indexOf(left[0]) : n;
+}
+function draw(game, cv, st){
+  const x = cv.getContext("2d"), box = (i,color,pad) => { x.fillStyle = color; x.fillRect((i%W)*20+pad, Math.floor(i/W)*20+pad, 20-2*pad, 20-2*pad); };
+  [...st.map].forEach((c,i) => {
+    box(i, c === "#" ? "#5d7089" : "#0d2450", 0);
+    if (c === "+") box(i, "#a0642c", 1);
+    if (c >= "0" && c <= "9") box(i, COLORS[+c] + "88", 0);
+  });
+  x.textAlign = "center"; x.textBaseline = "middle"; x.font = "16px system-ui";
+  const icon = (i,t) => x.fillText(t, (i%W)*20+10, Math.floor(i/W)*20+11);
+  st.pl.forEach((p,i) => {
+    if (p.hp <= 0) return;
+    if (game === "arena") p.body.forEach(j => box(j, COLORS[i], 2));
+    box(at(p.x,p.y), COLORS[i], 2);
+    box(at(p.x,p.y), "#fff", 7);
+    if (game === "tanks") { x.fillStyle = "#fff"; x.fillRect(p.x*20+8+VEC[p.d][0]*7, p.y*20+8+VEC[p.d][1]*7, 4, 4); }
+  });
+  st.shots.forEach(b => icon(at(b.x,b.y), game === "bomber" ? "💣" : "•"));
+  st.fire.forEach(f => icon(f.i, "💥"));
+}
+
+let live = null;
+function stopLive(){ clearInterval(live?.timer); live = null; }
+function update(room){
+  if (!room.live) return;
+  const st = JSON.parse(room.live);
+  if (st.id !== room.s.id) return;
+  draw(room.game, live.cv, st);
+  live.info.textContent = room.p.map((p,i) => ["🔴","🔵","🟢","🟡","🟣","🟠"][i] + p.name + (room.game === "paint" ? " " + [...st.map].filter(c => c === String(i)).length : room.game === "tanks" ? " ❤️" + st.pl[i].hp : st.pl[i].hp > 0 ? "" : " 💀")).join("  ") + (room.game === "paint" ? "  ⏳" + Math.ceil((300-st.t)/5) : "");
+}
+function mount(room, me){
+  stopLive();
+  const cv = el("canvas"), info = el("p"), pad = el("div","",null,"pad");
+  cv.width = cv.height = 300;
+  live = {id:room.s.id, cv, info, room};
+  const ctl = {d:-1, h:false, m:0, a:0}, send = () => ref?.child("in/" + me).set(ctl);
+  const press = (label, cls, down, up) => {
+    const b = el("button", label, null, cls);
+    b.onpointerdown = e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (err) {} down(); send(); tg?.HapticFeedback?.selectionChanged(); };
+    if (up) b.onpointerup = b.onpointercancel = () => { up(); send(); };
+    pad.append(b);
+  };
+  ["⬆️","➡️","⬇️","⬅️"].forEach((t,d) => press(t, "d" + d, () => { ctl.d = d; ctl.h = true; ctl.m++; }, () => ctl.h = false));
+  if (room.game === "bomber" || room.game === "tanks") press(room.game === "bomber" ? "💣" : "🔥", "fire", () => ctl.a++);
+  app.replaceChildren(el("h1", ICONS[room.game] + " " + GAMES[room.game]), info, cv, pad, el("button","🚪 Вийти й закрити кімнату", () => leave().catch(fail)));
+  ref.child("in/" + me).set(ctl);
+  if (me !== 0) return;
+  // господар кімнати веде гру
+  const st = {...newLive(room.game, room.p.length), id:room.s.id};
+  Object.entries(room.in || {}).forEach(([i,c]) => { if (st.pl[i]) { st.pl[i].m = c.m || 0; st.pl[i].a = c.a || 0; } });
+  let wait = 15;
+  live.timer = setInterval(() => {
+    if (!ref || !live) return stopLive();
+    if (wait > 0) wait--; else step(room.game, st, live.room.in || {});
+    ref.child("live").set(JSON.stringify(st));
+    if (st.win !== -1) { clearInterval(live.timer); ref.child("s/win").set(st.win); }
+  }, 200);
+}
+const turnRender = render;
+render = room => {
+  const s = room.s, me = room.p.findIndex(p => p.id === uid);
+  if (!s.on || me < 0) { stopLive(); return turnRender(room); }
+  if (s.win === -1) {
+    ref.onDisconnect().cancel();
+    if (live?.id !== s.id) mount(room, me);
+    live.room = room;
+    return update(room);
+  }
+  const first = live?.id === s.id;
+  stopLive();
+  record(room);
+  const cv = el("canvas");
+  cv.width = cv.height = 300;
+  if (room.live) draw(room.game, cv, JSON.parse(room.live));
+  app.replaceChildren(el("h1", s.win === me ? "🏆 Ти переміг!" : room.p[s.win] ? "Переміг " + room.p[s.win].name : "Нічия"), cv,
+    el("button","🔁 Зіграти ще", start, "go"), el("button","🚪 Вийти й закрити кімнату", () => leave().catch(fail)));
+  if (first && s.win === me) confetti();
+};
+const oldHome = home, oldLeave = leave;
+home = () => { stopLive(); oldHome(); };
+leave = async () => { stopLive(); await oldLeave(); };
+Object.assign(RULES, {
+  bomber:"Ходи стрілками й став бомби 💣. Вибух ламає коричневі блоки. Виживає один.",
+  tanks:"Рухайся й стріляй 🔥. У кожного 3 життя.",
+  arena:"Змійка росте й не зупиняється. Не врізайся в стіни та хвости.",
+  paint:"За 60 секунд зафарбуй якнайбільше клітинок."
+});
 
 home();
 const param = tg?.initDataUnsafe?.start_param;
