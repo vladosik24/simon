@@ -494,7 +494,7 @@ function start(){
     if (r.p.length < limits(r.game)[0] || (r.s.on && r.s.win === -1)) return;
     r.s = fresh(r.game, r.p.length);
     return r;
-  });
+  }, err => { if (err) alert("Не вдалося почати гру: " + err.message); }, false);
 }
 
 function stopRooms(){ roomsRef?.off(); roomsRef = null; }
@@ -1569,7 +1569,7 @@ function mount(room, me){
   if (me !== 0) return;
   // господар кімнати веде гру
   const st = {...newLive(room.game, room.p.length), id:room.s.id};
-  Object.entries(room.in || {}).forEach(([i,c]) => { if (st.pl[i]) { st.pl[i].m = c.m || 0; st.pl[i].a = c.a || 0; } });
+  Object.entries(room.in || {}).forEach(([i,c]) => { if (c && st.pl[i]) { st.pl[i].m = c.m || 0; st.pl[i].a = c.a || 0; } });
   let wait = 15;
   live.timer = setInterval(() => {
     if (!ref || !live) return stopLive();
