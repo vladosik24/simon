@@ -131,7 +131,7 @@ nav .active{opacity:1;color:var(--neon)}
 .color-pick .uno{width:52px;height:52px;border-radius:50%;font-size:0;cursor:pointer}
 .draw-tools{display:flex;gap:8px;justify-content:center;margin:6px 0}
 .draw-tools button{width:auto;padding:8px 14px}
-canvas{width:100%;max-width:300px;background:#fff;border-radius:14px;touch-action:none;box-shadow:0 4px 16px #0004}
+canvas{width:100%;max-width:400px;aspect-ratio:1/1;height:auto;background:#fff;border-radius:16px;touch-action:none;box-shadow:0 4px 16px #0004}
 .snow{position:fixed;top:-20px;pointer-events:none;animation:fall linear infinite;z-index:0}
 @keyframes fall{to{transform:translate(28px,110vh) rotate(360deg)}}
 @keyframes up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
@@ -204,8 +204,30 @@ function pseudo(b,i){const c=b[i],me=owner(c),t=c.toUpperCase(),x=i%8,y=Math.flo
 function inCheck(b,me){const k=b.indexOf(me?"k":"K");return k>=0&&[...b].some((c,i)=>owner(c)===1-me&&pseudo(b,i).includes(k))}
 function after(b,from,to){let c=b[from];if(c.toUpperCase()==="P"&&(to<8||to>55))c=owner(c)?"q":"Q";return put(put(b,from,"."),to,c)}
 function chessMoves(b,me){const out=[];for(let i=0;i<64;i++)if(owner(b[i])===me)pseudo(b,i).forEach(to=>{if(!inCheck(after(b,i,to),me))out.push([i,to])});return out}
-const WORDS=["кіт","сонце","будинок","ялинка","сніговик","риба","машина","квітка","літак","слон","гриб","корона","окуляри","ракета","піца","жираф","парасоля","замок","книга","телефон","кава","гітара","велосипед","місяць","зірка","дерево","море","гора","дощ","сніг","веселка","кавун","банан","яблуко","собака","птах","метелик","акула","кит","пінгвін","ведмідь","вовк","лисиця","дракон","робот","пірат","вулкан","острів","корабель","торт","морозиво","борщ","вареники","Україна","Київ","Львів","Одеса","Карпати","Дніпро","вишиванка","бандура","писанка","футбол","гітара","ноутбук","ракета"];
-function newWord(){const o=shuffle([...WORDS]).slice(0,6);return{word:o[Math.floor(Math.random()*6)],options:o.join(","),draw:""}}
+const WORDS = [
+  "кіт","собака","корова","кінь","свиня","курка","качка","миша",
+  "лев","слон","мавпа","ведмідь","зайчик","лисиця","вовк","жаба",
+  "риба","акула","дельфін","черепаха","папуга","метелик","бджола",
+  "сонце","місяць","зірка","хмара","дощ","сніг","веселка","дерево",
+  "квітка","трава","гриб","яблуко","банан","кавун","груша","лимон",
+  "полуниця","морква","картопля","помідор","огірок","піца","торт",
+  "морозиво","цукерка","хліб","сир","яйце","молоко","каша",
+  "будинок","машина","автобус","велосипед","літак","потяг","корабель",
+  "м'яч","лялька","ведмедик","машинка","робот","телефон","телевізор",
+  "комп'ютер","книга","олівець","ручка","зошит","годинник","окуляри",
+  "парасоля","чашка","тарілка","ложка","виделка","стілець","стіл",
+  "ліжко","двері","вікно","ключ","сумка","черевики","шапка","рукавички",
+  "корона","серце","подарунок","свічка","повітряна кулька","сніговик",
+  "ялинка","парасолька","прапор","світлофор","ракета","пірат","принцеса"
+];
+function newWord(){
+  const options = shuffle([...WORDS]).slice(0, 6);
+  return {
+    word: options[Math.floor(Math.random() * options.length)],
+    options: options.join(","),
+    draw: ""
+  };
+}
 const SIZES=[4,3,3,2,2,2,1,1,1,1];
 function fleet(){const b=Array(100).fill(".");SIZES.forEach((len,id)=>{for(;;){const h=Math.random()<.5;const x=Math.floor(Math.random()*(h?11-len:10)),y=Math.floor(Math.random()*(h?10:11-len));const cells=[...Array(len)].map((_,i)=>[x+(h?i:0),y+(h?0:i)]);if(!cells.every(([cx,cy])=>[-1,0,1].every(dx=>[-1,0,1].every(dy=>{const nx=cx+dx,ny=cy+dy;return nx<0||nx>9||ny<0||ny>9||b[ny*10+nx]==="."}))))continue;cells.forEach(([cx,cy])=>b[cy*10+cx]=String(id));break}});return b.join("")}
 function shipCells(b,i,len,hor){const x=i%10,y=Math.floor(i/10);if(hor?x+len>10:y+len>10)return null;const cells=[...Array(len)].map((_,k)=>i+k*(hor?1:10));return cells.every(c=>[-1,0,1].every(dy=>[-1,0,1].every(dx=>{const nx=c%10+dx,ny=Math.floor(c/10)+dy;return nx<0||nx>9||ny<0||ny>9||b[ny*10+nx]==="."})))?cells:null}
@@ -228,7 +250,71 @@ const EXTRA={
     view(s,me){pick=-1;const moves=s.turn===me&&s.win===-1?chessMoves(s.board,me):[];const at=k=>me===1?63-k:k;let cells;const g=grid(8,64,(b,k)=>{const i=at(k),c=s.board[i];b.className=(i%8+Math.floor(i/8))%2?"dark":"light";if(c!==".")b.append(el("span",{P:"♟",N:"♞",B:"♝",R:"♜",Q:"♛",K:"♚"}[c.toUpperCase()]+"\uFE0E",null,"fig f"+owner(c)));b.onclick=()=>{if(moves.some(m=>m[0]===pick&&m[1]===i))return move([pick,i]);if(!moves.some(m=>m[0]===i))return;pick=i;haptic();cells.forEach((x,n)=>{x.classList.toggle("sel",at(n)===pick);x.classList.toggle("can",moves.some(m=>m[0]===pick&&m[1]===at(n)))})}},"chk");cells=[...g.children];if(s.lm)list(s.lm).forEach(i=>cells[me===1?63-i:+i]?.classList.add("last"));app.append(el("p",(me?"Чорні ♛":"Білі ♔")+(s.win===-1&&inCheck(s.board,s.turn)?" · ⚠️ Шах!":"")),g)}},
   croc:{fresh(n){return{turn:Math.floor(Math.random()*n),score:Array(n).fill(0),tried:"",last:"",...newWord()}},
     move(s,a,me){const n=s.score.length;const next=()=>{s.turn=(s.turn+1)%n;s.tried="";Object.assign(s,newWord())};if(a.line||a.clear){if(s.turn!==me)return false;s.draw=a.clear?"":s.draw+a.line+";";return}if(s.turn===me||list(s.tried).includes(String(me)))return false;if(a.guess===s.word){s.last="✅ "+s.word;beep(523,659,784);haptic("success");if(++s.score[me]>=5)s.win=me;else next()}else{s.tried=list(s.tried).concat(me).join(",");beep(220);haptic("error");if(list(s.tried).length===n-1){s.last="❌ "+s.word;next()}}},
-    view(s,me,room){room.p.forEach((p,i)=>app.append(card(p,(s.turn===i?"🎨 Малює":"Вгадує")+" · "+s.score[i]+"/5",s.win===-1&&s.turn===i)));const drawer=s.turn===me&&s.win===-1;const cv=el("canvas");cv.width=cv.height=300;const ctx=cv.getContext("2d");ctx.lineWidth=5;ctx.lineCap=ctx.lineJoin="round";ctx.strokeStyle="#07152e";const path=a=>{ctx.beginPath();ctx.moveTo(a[0],a[1]);for(let i=2;i<a.length;i+=2)ctx.lineTo(a[i],a[i+1]);ctx.stroke()};s.draw.split(";").filter(Boolean).forEach(l=>path(l.split(",").map(Number)));let line=null;const point=e=>{const r=cv.getBoundingClientRect();return[Math.round((e.clientX-r.left)*300/r.width),Math.round((e.clientY-r.top)*300/r.height)]};if(drawer){cv.onpointerdown=e=>{line=point(e);cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(line){line.push(...point(e));path(line.slice(-4))}};cv.onpointerup=()=>{if(line&&line.length>4)move({line:line.join(",")});line=null}}app.append(el("p","До 5 · "+s.last),el("h3",drawer?"✏️ "+s.word:"🔍 Що це?"),cv);if(drawer){const tools=el("div","",null,"draw-tools");tools.append(el("button","🧽 Стерти",()=>move({clear:true})));app.append(tools)}if(!drawer&&s.win===-1&&!list(s.tried).includes(String(me)))list(s.options).forEach(w=>app.append(el("button",w,()=>move({guess:w}),"opt")));if(list(s.tried).includes(String(me)))app.append(el("p","Чекаємо інших…"))}},
+    view(s,me,room){
+      room.p.forEach((p,i)=>app.append(card(p,(s.turn===i?"🎨 Малює":"Вгадує")+" · "+s.score[i]+"/5",s.win===-1&&s.turn===i)));
+      const drawer=s.turn===me&&s.win===-1;
+      const W=400;
+      const cv=el("canvas");
+      cv.width=W;
+      cv.height=W;
+      cv.style.cssText="width:100%;max-width:400px;aspect-ratio:1/1;height:auto;touch-action:none;background:#fff;border-radius:16px;border:3px solid #3ecbff55;display:block;margin:12px auto";
+      const ctx=cv.getContext("2d");
+      ctx.lineWidth=10;ctx.lineCap="round";ctx.lineJoin="round";ctx.strokeStyle="#111";
+      const drawPath=pts=>{
+        if(pts.length<4)return;
+        ctx.beginPath();ctx.moveTo(pts[0],pts[1]);
+        for(let i=2;i<pts.length;i+=2)ctx.lineTo(pts[i],pts[i+1]);
+        ctx.stroke();
+      };
+      // already saved strokes
+      (s.draw||"").split(";").filter(Boolean).forEach(l=>drawPath(l.split(",").map(Number)));
+      let pts=null;
+      const pos=e=>{
+        const t=e.touches?e.touches[0]:e;
+        const r=cv.getBoundingClientRect();
+        const x=Math.max(0,Math.min(W,Math.round((t.clientX-r.left)*W/r.width)));
+        const y=Math.max(0,Math.min(W,Math.round((t.clientY-r.top)*W/r.height)));
+        return[x,y];
+      };
+      const start=e=>{
+        if(!drawer)return;
+        e.preventDefault();
+        pts=pos(e);
+        try{cv.setPointerCapture&&e.pointerId!=null&&cv.setPointerCapture(e.pointerId)}catch(err){}
+      };
+      const moveDraw=e=>{
+        if(!pts||!drawer)return;
+        e.preventDefault();
+        const p=pos(e);
+        const prev=pts.slice(-2);
+        pts.push(...p);
+        ctx.beginPath();ctx.moveTo(prev[0],prev[1]);ctx.lineTo(p[0],p[1]);ctx.stroke();
+      };
+      const end=e=>{
+        if(!pts||!drawer)return;
+        e&&e.preventDefault&&e.preventDefault();
+        if(pts.length>=4)move({line:pts.join(",")});
+        pts=null;
+      };
+      if(drawer){
+        cv.addEventListener("pointerdown",start,{passive:false});
+        cv.addEventListener("pointermove",moveDraw,{passive:false});
+        cv.addEventListener("pointerup",end,{passive:false});
+        cv.addEventListener("pointercancel",end,{passive:false});
+        cv.addEventListener("touchstart",start,{passive:false});
+        cv.addEventListener("touchmove",moveDraw,{passive:false});
+        cv.addEventListener("touchend",end,{passive:false});
+      }
+      app.append(el("p","До 5 очок · "+(s.last||"")),el("h3",drawer?"✏️ Намалюй: "+s.word:"🔍 Що малюють?"),cv);
+      if(drawer){
+        const tools=el("div","",null,"draw-tools");
+        tools.append(el("button","🧽 Стерти все",()=>move({clear:true})));
+        app.append(el("p","Води пальцем по білому полю",null,"empty"),tools);
+      }
+      if(!drawer&&s.win===-1&&!list(s.tried).includes(String(me)))
+        list(s.options).forEach(w=>app.append(el("button",w,()=>move({guess:w}),"opt")));
+      if(list(s.tried).includes(String(me)))app.append(el("p","Ти вже відповів. Чекаємо…",null,"empty"));
+    }},
   sea:{fresh(){return{ships:["",""],shots:[".".repeat(100),".".repeat(100)]}},
     move(s,i,me){if(i.ships){if(s.ships[me]||[...i.ships].filter(c=>c!==".").length!==20)return false;s.ships[me]=i.ships;beep(400,500);haptic("success");return}if(!s.ships[0]||!s.ships[1]||s.turn!==me||s.shots[me][i]!==".")return false;const hit=s.ships[1-me][i]!==".";s.shots[me]=put(s.shots[me],i,hit?"X":"o");if(hit){beep(600,400,300);haptic("medium")}else{beep(180);haptic();s.turn=1-me}if(hit&&[...s.ships[1-me]].every((c,j)=>c==="."||s.shots[me][j]==="X"))s.win=me},
     view(s,me){if(!s.ships[me]){if(draft.id!==s.id)draft={id:s.id,b:".".repeat(100),hor:true};const box=el("div");const draw=()=>{const next=SIZES.findIndex((_,k)=>!draft.b.includes(String(k)));box.replaceChildren(el("h3",next<0?"⚓ Флот готовий":"Постав "+"🟦".repeat(SIZES[next])),el("p","Тап = поставити / прибрати"),grid(10,100,(b,i)=>{if(draft.b[i]!==".")b.className="ship";b.onclick=()=>{if(draft.b[i]!==".")draft.b=draft.b.replaceAll(draft.b[i],".");else if(next>=0)shipCells(draft.b,i,SIZES[next],draft.hor)?.forEach(c=>draft.b=put(draft.b,c,String(next)));haptic();draw()}},"sea"),el("button",draft.hor?"↔️ → Вертикально":"↕️ → Горизонтально",()=>{draft.hor=!draft.hor;draw()}),el("button","🎲 Випадково",()=>{draft.b=fleet();haptic("success");draw()}),el("button","🗑 Очистити",()=>{draft.b=".".repeat(100);draw()}));if(next<0)box.append(el("button","✅ До бою!",()=>move({ships:draft.b}),"go"))};draw();return app.append(box)}if(!s.ships[1-me])return app.append(el("p","⏳ Чекаємо суперника…"),seaBoard(s,me,me));app.append(el("p","🎯 Суперник · "+shipsLeft(s.ships[1-me],s.shots[me])+" кораблів"),seaBoard(s,1-me,me),el("p","⚓ Ти · "+shipsLeft(s.ships[me],s.shots[1-me])),seaBoard(s,me,me))}},
