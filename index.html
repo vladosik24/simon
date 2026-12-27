@@ -1608,6 +1608,22 @@ Object.assign(RULES, {
   paint:"За 60 секунд зафарбуй якнайбільше клітинок."
 });
 
+// ===== Надійний старт: прямий запис без транзакції =====
+let current = null;
+const shownRender = render;
+render = room => {
+  current = room;
+  try {
+    shownRender(room);
+    if (!room.s.on) app.append(el("p","версія 7"));
+  } catch (e) { alert("Помилка гри: " + e.message); }
+};
+start = () => {
+  const r = current;
+  if (!ref || !r || r.p.length < limits(r.game)[0] || (r.s.on && r.s.win === -1)) return;
+  ref.child("s").set(fresh(r.game, r.p.length)).catch(e => alert("Не вдалося почати гру: " + e.message));
+};
+
 home();
 const param = tg?.initDataUnsafe?.start_param;
 if (param) {
