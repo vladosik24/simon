@@ -105,6 +105,8 @@ nav .active{opacity:1;background:#1d4580;border-color:var(--neon)}main{padding-b
 .pad{display:grid;grid-template-columns:repeat(3,64px) 1fr;grid-template-rows:repeat(3,58px);gap:6px;margin:10px 0;user-select:none}
 .pad button{margin:0;padding:0;font-size:26px;touch-action:none}.pad .d0{grid-area:1/2}.pad .d3{grid-area:2/1}.pad .d1{grid-area:2/3}.pad .d2{grid-area:3/2}
 .pad .fire{grid-area:1/4/4/5;justify-self:end;align-self:center;width:90px;height:90px;border-radius:50%;font-size:40px;background:var(--red)}
+.tap{height:240px;font-size:32px;touch-action:none;border-radius:28px;background:var(--red)}.tap.on{background:var(--green)}
+canvas.rink{touch-action:none;background:none;max-height:64vh;width:auto;max-width:100%;border:4px solid var(--neon)}
 </style>
 </head>
 <body>
@@ -1440,172 +1442,164 @@ home = function(){
   (tab === "play" ? playTab : profileTab)(box);
 };
 
-// ===== Живі ігри: хост рахує, інші надсилають керування =====
+// ===== Ігри на дотик: аерохокей, реакція, швидка вікторина =====
 Object.keys(GAMES).forEach(g => { delete GAMES[g]; delete ICONS[g]; delete LIMITS[g]; });
-Object.assign(GAMES, {bomber:"Бомбер", tanks:"Танчики", arena:"Змійка-арена", paint:"Захоплення"});
-Object.assign(ICONS, {bomber:"💣", tanks:"🚀", arena:"🐍", paint:"🎨"});
-Object.assign(LIMITS, {bomber:[2,4], tanks:[2,4], arena:[2,6], paint:[2,6]});
-Object.keys(GAMES).forEach(g => EXTRA[g] = {fresh:() => ({}), move:() => false, view(){}});
-const W = 15, VEC = [[0,-1],[1,0],[0,1],[-1,0]], COLORS = ["#ff3b47","#2e8bff","#2fd45a","#ffd23f","#c96bff","#ff922b"];
-const SPAWN = [[1,1],[13,13],[13,1],[1,13],[7,1],[7,13]];
-const at = (x,y) => y*W + x;
-function newLive(game, n){
-  const walls = game === "bomber" || game === "tanks";
-  const map = [...Array(W*W)].map((_,i) => {
-    const x = i%W, y = Math.floor(i/W);
-    if (!x || !y || x === W-1 || y === W-1 || (walls && x%2 === 0 && y%2 === 0)) return "#";
-    const free = SPAWN.slice(0,n).some(([a,b]) => Math.abs(a-x) + Math.abs(b-y) < 3);
-    return walls && !free && Math.random() < (game === "bomber" ? .55 : .2) ? "+" : ".";
-  });
-  const pl = SPAWN.slice(0,n).map(([x,y]) => ({x, y, d:y < 7 ? 2 : 0, hp:game === "tanks" ? 3 : 1, body:[at(x,y)], m:0, a:0}));
-  return {map:map.join(""), pl, shots:[], fire:[], t:0, win:-1};
-}
-function step(game, st, input){
-  st.t++;
-  const map = [...st.map], alive = () => st.pl.filter(p => p.hp > 0);
-  st.fire = st.fire.filter(f => --f.life > 0);
-  const blocked = (x,y) => map[at(x,y)] !== "." || (game !== "paint" && st.pl.some(p => p.hp > 0 && p.x === x && p.y === y)) || (game === "bomber" && st.shots.some(b => b.x === x && b.y === y));
-  st.pl.forEach((p,i) => {
-    if (p.hp <= 0) return;
-    const c = input[i] || {}, tapped = (c.m || 0) !== p.m, fired = (c.a || 0) !== p.a;
-    p.m = c.m || 0; p.a = c.a || 0;
-    if (game === "arena") {
-      if (c.d >= 0 && (c.d + 2) % 4 !== p.d) p.d = c.d;
-      const x = p.x + VEC[p.d][0], y = p.y + VEC[p.d][1];
-      if (map[at(x,y)] !== "." || st.pl.some(q => q.hp > 0 && q.body.includes(at(x,y)))) { p.hp = 0; return; }
-      p.x = x; p.y = y; p.body.push(at(x,y));
-      if (p.body.length > 3 + Math.floor(st.t/6)) p.body.shift();
-      return;
-    }
-    if (fired && !st.shots.some(b => b.by === i)) st.shots.push({by:i, x:p.x, y:p.y, d:p.d, life:12});
-    if (c.d >= 0 && (c.h || tapped)) {
-      p.d = c.d;
-      const x = p.x + VEC[c.d][0], y = p.y + VEC[c.d][1];
-      if (!blocked(x,y)) { p.x = x; p.y = y; }
-    }
-  });
-  if (game === "paint") st.pl.forEach((p,i) => map[at(p.x,p.y)] = String(i));
-  if (game === "tanks") st.shots = st.shots.filter(b => {
-    for (let k=0;k<2;k++) {
-      b.x += VEC[b.d][0]; b.y += VEC[b.d][1];
-      const j = at(b.x,b.y), hit = st.pl.find((p,i) => i !== b.by && p.hp > 0 && p.x === b.x && p.y === b.y);
-      if (hit) { hit.hp--; st.fire.push({i:j, life:3}); return false; }
-      if (map[j] !== ".") { if (map[j] === "+") map[j] = "."; st.fire.push({i:j, life:2}); return false; }
-    }
-    return true;
-  });
-  if (game === "bomber") {
-    st.shots.forEach(b => b.life--);
-    let bomb;
-    while ((bomb = st.shots.find(b => b.life <= 0))) {
-      st.shots.splice(st.shots.indexOf(bomb),1);
-      st.fire.push({i:at(bomb.x,bomb.y), life:3});
-      VEC.forEach(([dx,dy]) => {
-        for (let k=1;k<=2;k++) {
-          const x = bomb.x+dx*k, y = bomb.y+dy*k, j = at(x,y);
-          if (map[j] === "#") break;
-          st.fire.push({i:j, life:3});
-          st.shots.forEach(o => { if (o.x === x && o.y === y) o.life = 0; });
-          if (map[j] === "+") { map[j] = "."; break; }
-        }
-      });
-    }
-    st.pl.forEach(p => { if (st.fire.some(f => f.i === at(p.x,p.y))) p.hp = 0; });
-  }
-  st.map = map.join("");
-  const n = st.pl.length, left = alive();
-  if (game === "paint") {
-    if (st.t >= 300) {
-      const score = st.pl.map((_,i) => map.filter(c => c === String(i)).length), max = Math.max(...score);
-      st.win = score.filter(v => v === max).length > 1 ? n : score.indexOf(max);
-    }
-  } else if (left.length < 2) st.win = left.length ? st.pl.indexOf(left[0]) : n;
-}
-function draw(game, cv, st){
-  const x = cv.getContext("2d"), box = (i,color,pad) => { x.fillStyle = color; x.fillRect((i%W)*20+pad, Math.floor(i/W)*20+pad, 20-2*pad, 20-2*pad); };
-  [...st.map].forEach((c,i) => {
-    box(i, c === "#" ? "#5d7089" : "#0d2450", 0);
-    if (c === "+") box(i, "#a0642c", 1);
-    if (c >= "0" && c <= "9") box(i, COLORS[+c] + "88", 0);
-  });
-  x.textAlign = "center"; x.textBaseline = "middle"; x.font = "16px system-ui";
-  const icon = (i,t) => x.fillText(t, (i%W)*20+10, Math.floor(i/W)*20+11);
-  st.pl.forEach((p,i) => {
-    if (p.hp <= 0) return;
-    if (game === "arena") p.body.forEach(j => box(j, COLORS[i], 2));
-    box(at(p.x,p.y), COLORS[i], 2);
-    box(at(p.x,p.y), "#fff", 7);
-    if (game === "tanks") { x.fillStyle = "#fff"; x.fillRect(p.x*20+8+VEC[p.d][0]*7, p.y*20+8+VEC[p.d][1]*7, 4, 4); }
-  });
-  st.shots.forEach(b => icon(at(b.x,b.y), game === "bomber" ? "💣" : "•"));
-  st.fire.forEach(f => icon(f.i, "💥"));
-}
+Object.assign(GAMES, {hockey:"Аерохокей", react:"Реакція", quiz:"Швидка вікторина"});
+Object.assign(ICONS, {hockey:"🏒", react:"⚡", quiz:"🧠"});
+Object.assign(LIMITS, {hockey:[2,2], react:[2,6], quiz:[2,8]});
+const QUIZ = [["Столиця Австралії?","Канберра","Сідней","Мельбурн","Перт"],["Найбільший океан?","Тихий","Атлантичний","Індійський","Північний Льодовитий"],["Найвища гора світу?","Еверест","К2","Монблан","Кіліманджаро"],["Хто написав «Кобзар»?","Тарас Шевченко","Іван Франко","Леся Українка","Панас Мирний"],["Хімічний символ золота?","Au","Ag","Zn","Go"],["Найближча до Сонця планета?","Меркурій","Венера","Марс","Земля"],["Найбільший ссавець?","Синій кит","Слон","Жирафа","Кашалот"],["Коли людина вперше ступила на Місяць?","1969","1961","1957","1972"],["Найбільший острів світу?","Гренландія","Мадагаскар","Борнео","Нова Гвінея"],["Скільки клавіш у фортепіано?","88","76","92","64"],["Найтвердіший природний мінерал?","Алмаз","Корунд","Кварц","Топаз"],["На якій річці стоїть Київ?","Дніпро","Дністер","Десна","Буг"],["Скільки гравців у футбольній команді на полі?","11","9","10","12"],["Скільки кісток у дорослої людини?","206","186","226","256"]];
 
-let live = null;
-function stopLive(){ clearInterval(live?.timer); live = null; }
-function update(room){
-  if (!room.live) return;
-  const st = JSON.parse(room.live);
-  if (st.id !== room.s.id) return;
-  draw(room.game, live.cv, st);
-  live.info.textContent = room.p.map((p,i) => ["🔴","🔵","🟢","🟡","🟣","🟠"][i] + p.name + (room.game === "paint" ? " " + [...st.map].filter(c => c === String(i)).length : room.game === "tanks" ? " ❤️" + st.pl[i].hp : st.pl[i].hp > 0 ? "" : " 💀")).join("  ") + (room.game === "paint" ? "  ⏳" + Math.ceil((300-st.t)/5) : "");
+let local = {key:""};
+function roundState(s){
+  const key = s.id + ":" + s.round;
+  if (local.key !== key) { clearTimeout(local.timer); local = {key, start:Date.now(), green:false, sent:false}; }
+  return local;
 }
-function mount(room, me){
-  stopLive();
-  const cv = el("canvas"), info = el("p"), pad = el("div","",null,"pad");
-  cv.width = cv.height = 300;
-  live = {id:room.s.id, cv, info, room};
-  const ctl = {d:-1, h:false, m:0, a:0}, send = () => ref?.child("in/" + me).set(ctl);
-  const press = (label, cls, down, up) => {
-    const b = el("button", label, null, cls);
-    b.onpointerdown = e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (err) {} down(); send(); tg?.HapticFeedback?.selectionChanged(); };
-    if (up) b.onpointerup = b.onpointercancel = () => { up(); send(); };
-    pad.append(b);
+function roundMove(s, a, me, room, judge){
+  if (a.round !== s.round || s.picks[me]) return false;
+  s.picks[me] = a.v;
+  if (s.picks.some(p => !p)) return;
+  const w = judge(s);
+  if (w >= 0 && ++s.score[w] >= 5) s.win = w;
+  s.last += w >= 0 ? " Очко: " + room.p[w].name : " Очко нікому.";
+  s.round++; s.picks = s.picks.map(() => ""); s.delay = 1500 + Math.floor(Math.random()*3000);
+}
+const scores = (s, room) => room.p.forEach((p,i) => app.append(card(p, "Очки: " + s.score[i] + " з 5" + (s.picks[i] ? " · ✔️ відповів" : ""))));
+const newRounds = n => ({turn:0, round:0, picks:Array(n).fill(""), score:Array(n).fill(0), delay:2500, last:""});
+EXTRA.react = {
+  fresh:newRounds,
+  move:(s, a, me, room) => roundMove(s, a, me, room, s => {
+    const t = s.picks.map(Number), best = Math.min(...t);
+    s.last = best < 9999 ? "Найшвидший: " + best + " мс." : "Усі поспішили.";
+    return best < 9999 ? t.indexOf(best) : -1;
+  }),
+  view(s, me, room){
+    scores(s, room);
+    app.append(el("p", s.last));
+    if (s.win !== -1) return;
+    const st = roundState(s), b = el("button","",null,"tap");
+    const paint = () => { b.textContent = st.sent ? "Чекаємо інших…" : st.green ? "ТИСНИ!" : "Чекай зеленого…"; b.classList.toggle("on", st.green && !st.sent); };
+    st.paint = paint;
+    if (!st.timer) st.timer = setTimeout(() => { st.green = true; st.at = performance.now(); st.paint(); }, s.delay);
+    b.onpointerdown = () => {
+      if (st.sent || s.picks[me]) return;
+      st.sent = true;
+      move({round:s.round, v:String(st.green ? Math.round(performance.now() - st.at) : 9999)});
+      paint();
+    };
+    paint();
+    app.append(b);
+  }
+};
+const quizAt = s => QUIZ[(s.order + s.round) % QUIZ.length];
+EXTRA.quiz = {
+  fresh:n => ({...newRounds(n), order:Math.floor(Math.random()*QUIZ.length)}),
+  move:(s, a, me, room) => {
+    const q = quizAt(s);
+    return roundMove(s, a, me, room, s => {
+      const t = s.picks.map(p => p.startsWith("0:") ? +p.slice(2) : Infinity), best = Math.min(...t);
+      s.last = "Відповідь: " + q[1] + ".";
+      return best < Infinity ? t.indexOf(best) : -1;
+    });
+  },
+  view(s, me, room){
+    scores(s, room);
+    app.append(el("p", s.last));
+    if (s.win !== -1) return;
+    const st = roundState(s), q = quizAt(s);
+    app.append(el("h3", q[0]));
+    if (s.picks[me]) return app.append(el("p","Чекаємо інших…"));
+    for (let k=0;k<4;k++) { const a = (k + s.round) % 4; app.append(el("button", q[a+1], () => move({round:s.round, v:a + ":" + (Date.now() - st.start)}))); }
+  }
+};
+
+// Аерохокей: господар рахує шайбу
+EXTRA.hockey = {fresh:() => ({turn:0}), move:() => false, view(){}};
+let rink = null;
+function stopRink(){ clearInterval(rink?.timer); rink = null; }
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const serve = dir => ({x:150, y:225, vx:(Math.random()-.5)*5, vy:4*dir});
+function physics(st, pads){
+  const p = st.puck;
+  if (st.wait > 0) return st.wait--;
+  p.x += p.vx; p.y += p.vy;
+  if (p.x < 12 || p.x > 288) { p.vx *= -1; p.x = clamp(p.x,12,288); }
+  pads.forEach((m,i) => {
+    const dx = p.x - m[0], dy = p.y - m[1], d = Math.hypot(dx,dy) || 1;
+    if (d >= 34) return;
+    const speed = clamp(Math.hypot(p.vx,p.vy) * 1.06 + .6, 5, 13);
+    p.vx = dx/d*speed; p.vy = dy/d*speed;
+    p.x = m[0] + dx/d*35; p.y = m[1] + dy/d*35;
+  });
+  const goal = Math.abs(p.x-150) < 55;
+  for (const [out, scorer] of [[p.y < 12, 0], [p.y > 438, 1]]) {
+    if (!out) continue;
+    if (!goal) { p.vy *= -1; p.y = clamp(p.y,12,438); continue; }
+    if (++st.score[scorer] >= 7) st.win = scorer;
+    st.puck = serve(scorer ? -1 : 1); st.wait = 20;
+  }
+}
+function drawRink(){
+  const {cv, st, me, pad} = rink, x = cv.getContext("2d");
+  const flip = (a,b) => me === 1 ? [300-a, 450-b] : [a,b];
+  const disc = (a,b,r,color) => { x.fillStyle = color; x.beginPath(); x.arc(a,b,r,0,7); x.fill(); };
+  x.fillStyle = "#e8f6ff"; x.fillRect(0,0,300,450);
+  x.fillStyle = "#4fd2ff"; x.fillRect(0,224,300,3);
+  x.fillStyle = "#07152e"; x.fillRect(95,0,110,8); x.fillRect(95,442,110,8);
+  if (!st) return;
+  st.pads.forEach((m,i) => disc(...flip(...(i === me ? pad : m)), 22, i ? "#2e8bff" : "#ff3b47"));
+  disc(...flip(st.puck.x, st.puck.y), 12, "#111");
+  rink.info.textContent = st.score[me] + " : " + st.score[1-me] + " (до 7)";
+}
+function mountRink(room, me){
+  stopRink();
+  const cv = el("canvas",undefined,null,"rink"), info = el("h3","Готуйся…");
+  cv.width = 300; cv.height = 450;
+  const r = rink = {id:room.s.id, cv, info, me, room, pad:me ? [150,70] : [150,380], sent:0};
+  const drag = e => {
+    const b = cv.getBoundingClientRect();
+    let a = (e.clientX-b.left)*300/b.width, c = (e.clientY-b.top)*450/b.height;
+    if (me === 1) { a = 300-a; c = 450-c; }
+    r.pad = [Math.round(clamp(a,22,278)), Math.round(me ? clamp(c,22,203) : clamp(c,247,428))];
+    if (Date.now() - r.sent > 50) { r.sent = Date.now(); ref?.child("in/" + me).set(r.pad); }
+    drawRink();
   };
-  ["⬆️","➡️","⬇️","⬅️"].forEach((t,d) => press(t, "d" + d, () => { ctl.d = d; ctl.h = true; ctl.m++; }, () => ctl.h = false));
-  if (room.game === "bomber" || room.game === "tanks") press(room.game === "bomber" ? "💣" : "🔥", "fire", () => ctl.a++);
-  app.replaceChildren(el("h1", ICONS[room.game] + " " + GAMES[room.game]), info, cv, pad, el("button","🚪 Вийти й закрити кімнату", () => leave().catch(fail)));
-  ref.child("in/" + me).set(ctl);
+  cv.onpointerdown = cv.onpointermove = e => { e.preventDefault(); drag(e); };
+  app.replaceChildren(el("h1","🏒 Аерохокей"), info, cv, el("p","Води пальцем по своїй половині"), el("button","🚪 Вийти й закрити кімнату", () => leave().catch(fail)));
+  ref.child("in/" + me).set(r.pad);
+  drawRink();
   if (me !== 0) return;
-  // господар кімнати веде гру
-  const st = {...newLive(room.game, room.p.length), id:room.s.id};
-  Object.entries(room.in || {}).forEach(([i,c]) => { if (c && st.pl[i]) { st.pl[i].m = c.m || 0; st.pl[i].a = c.a || 0; } });
-  let wait = 15;
-  live.timer = setInterval(() => {
-    if (!ref || !live) return stopLive();
-    if (wait > 0) wait--; else step(room.game, st, live.room.in || {});
+  const st = {id:room.s.id, score:[0,0], puck:serve(1), wait:40, win:-1, pads:[r.pad,[150,70]]};
+  r.timer = setInterval(() => {
+    if (!ref || rink !== r) return stopRink();
+    st.pads = [r.pad, r.room.in?.[1] || st.pads[1]];
+    physics(st, st.pads);
     ref.child("live").set(JSON.stringify(st));
-    if (st.win !== -1) { clearInterval(live.timer); ref.child("s/win").set(st.win); }
-  }, 200);
+    if (st.win !== -1) { clearInterval(r.timer); ref.child("s/win").set(st.win); }
+  }, 50);
 }
-const turnRender = render;
+const lobbyRender = render;
 render = room => {
   const s = room.s, me = room.p.findIndex(p => p.id === uid);
-  if (!s.on || me < 0) { stopLive(); return turnRender(room); }
-  if (s.win === -1) {
+  if (room.game === "hockey" && s.on && s.win === -1 && me >= 0) {
     ref.onDisconnect().cancel();
-    if (live?.id !== s.id) mount(room, me);
-    live.room = room;
-    return update(room);
+    if (rink?.id !== s.id) mountRink(room, me);
+    rink.room = room;
+    const st = room.live && JSON.parse(room.live);
+    if (st && st.id === s.id) { rink.st = st; drawRink(); }
+    return;
   }
-  const first = live?.id === s.id;
-  stopLive();
-  record(room);
-  const cv = el("canvas");
-  cv.width = cv.height = 300;
-  if (room.live) draw(room.game, cv, JSON.parse(room.live));
-  app.replaceChildren(el("h1", s.win === me ? "🏆 Ти переміг!" : room.p[s.win] ? "Переміг " + room.p[s.win].name : "Нічия"), cv,
-    el("button","🔁 Зіграти ще", start, "go"), el("button","🚪 Вийти й закрити кімнату", () => leave().catch(fail)));
-  if (first && s.win === me) confetti();
+  stopRink();
+  lobbyRender(room);
+  if (s.on && s.win === -1) [...app.children].find(e => e.tagName === "H3" && /^(Твій хід|Ходить)/.test(e.textContent))?.remove();
 };
 const oldHome = home, oldLeave = leave;
-home = () => { stopLive(); oldHome(); };
-leave = async () => { stopLive(); await oldLeave(); };
+home = () => { stopRink(); oldHome(); };
+leave = async () => { stopRink(); await oldLeave(); };
 Object.assign(RULES, {
-  bomber:"Ходи стрілками й став бомби 💣. Вибух ламає коричневі блоки. Виживає один.",
-  tanks:"Рухайся й стріляй 🔥. У кожного 3 життя.",
-  arena:"Змійка росте й не зупиняється. Не врізайся в стіни та хвости.",
-  paint:"За 60 секунд зафарбуй якнайбільше клітинок."
+  hockey:"Води пальцем по своїй половині й забий шайбу у ворота суперника. Гра до 7.",
+  react:"Тисни, щойно кнопка стане зеленою. Поспішив — раунд згорів. Гра до 5 очок.",
+  quiz:"Очко отримує той, хто найшвидше відповів правильно. Гра до 5."
 });
 
 // ===== Надійний старт: прямий запис без транзакції =====
@@ -1615,7 +1609,7 @@ render = room => {
   current = room;
   try {
     shownRender(room);
-    if (!room.s.on) app.append(el("p","версія 7"));
+    if (!room.s.on) app.append(el("p","версія 8"));
   } catch (e) { alert("Помилка гри: " + e.message); }
 };
 start = () => {
